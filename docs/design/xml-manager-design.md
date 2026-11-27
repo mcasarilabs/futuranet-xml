@@ -21,11 +21,12 @@ This phase (design, guardrails, roadmap, scaffold, plan) is produced by a high-c
 
 ### Goals (v1)
 1. Continuous `distNSU` synchronization per 14-digit CNPJ, strictly obeying §6.
-2. Automatic **Ciência da Operação** (event `210210`) for every received NF-e summary (`resNFe`) so the full XML (`procNFe`) is delivered in later sync cycles.
+2. **Ciência da Operação** (event `210210`) so the full XML (`procNFe`) is delivered in later sync cycles. A tenant-level setting **"Ciência manual"** (default **off**): when off, ciência is sent automatically for every new `resNFe`; when on, nothing is sent automatically and users click **"Dar ciência"** per note. The per-note button is available in both modes while ciência is pending.
 3. NSU Gap Recovery Queue via `consNSU` after `cStat=656` (§7).
 4. Manual `consChNFe` lookup by 44-digit access key.
 5. Company, certificate (A1 `.pfx`/`.p12`), tenant and user management.
 6. XML storage + metadata index + XML Explorer with single download and batch ZIP export.
+6a. **XML import**: users upload `.xml` files or a `.zip` (e.g., from another system); files are parsed, classified, indexed and stored with `source = 'IMPORT'` without calling SEFAZ. Import never changes `local_ult_nsu`. Accepted: `procNFe`, `nfeProc`, `resNFe`, `resEvento`, `procEventoNFe`; anything else is reported as skipped. Duplicates (same `sha256`, or same `ch_nfe`+doc type+event) are skipped and counted.
 7. Dashboard/queue monitor and SEFAZ audit log in `pt-BR`.
 8. Runs identically on a developer machine and on a single VM via Docker Compose.
 9. Modular Monolith: future modules plug in without refactoring the core.
@@ -33,7 +34,7 @@ This phase (design, guardrails, roadmap, scaffold, plan) is produced by a high-c
 ### Non-goals (v1)
 - Other modules (NF-e emission, ERP, accounting export). Only extension hooks (§3.4).
 - Other manifestation events (Confirmação `210200`, Desconhecimento `210220`, Operação não Realizada `210240`). The event-sending code must be generic enough to add them later (see Roadmap).
-- Bulk historical recovery by importing access-key lists (`consChNFe` queue). Roadmap item.
+- Bulk historical recovery by importing access-key lists (`consChNFe` queue). Roadmap item. (Importing XML *files* is in scope, see goal 6a.)
 - CT-e, MDF-e, NFS-e, NFC-e.
 - Self-service sign-up, billing, plans. Tenants are created by a platform admin via CLI.
 - Email/WhatsApp notifications. v1 alerts are in-app only.
@@ -183,7 +184,7 @@ Upload validates: file opens with the password, contains a private key, is not e
 | environment | smallint | `1` production, `2` homologation |
 | certificate_id | uuid fk | must be a PJ cert with `cnpj_base == cnpj[0:8]` (prevents `593`). PF certificates / CPF interested parties are out of scope for v1 (Roadmap). |
 | initial_ult_nsu | bigint | default 0 |
-| auto_ciencia | boolean | default true |
+| — | — | (ciência mode is tenant-level: `tenant_settings.manual_ciencia boolean default false`) |
 | active | boolean | default true |
 
 Unique `(cnpj, environment)` **globally**.
@@ -251,7 +252,7 @@ Point-query quota (Rule 4) is computed from this table: rows with `query_type in
 | storage_key | text | path relative to `XML_STORAGE_DIR` |
 | sha256 | char(64) | of decompressed XML |
 | size_bytes | int | |
-| source | text | `DIST_NSU` \| `CONS_NSU` \| `CONS_CH_NFE` |
+| source | text | `DIST_NSU` \| `CONS_NSU` \| `CONS_CH_NFE` \| `IMPORT` |
 | superseded_by | uuid null | `RES_NFE` row → `PROC_NFE` row for the same `ch_nfe` |
 
 Indexes: unique `(company_id, nsu) where nsu is not null`; unique `(company_id, sha256)`; btree on `(company_id, ch_nfe)`, `(company_id, dh_emi)`, `(company_id, cnpj_emit)`, `(company_id, doc_type)`, `(company_id, c_sit_nfe)`.
@@ -384,6 +385,7 @@ For `consNSU`/`consChNFe`: `138` store doc; `137` "not found"; `656` → company
 - Goes through `SefazGateway` (service `RECEPCAO_EVENTO`, query type `EVENT_CIENCIA`): honors `locked_until`/`backoff_until`/paused, **not** counted in the 18/h point-query quota. Max 1 lot per company per worker tick.
 - Per-event result: `135`/`136` → `REGISTERED` (store protocol); `573` (duplicate) → `DUPLICATE` (success); auth codes → pause company as §6.5; other rejections → `REJECTED` (no retry) with `xMotivo`; transport/108/109 → retry with backoff, `FAILED` after 10 attempts.
 - Ciência is only sent for `RES_NFE` with `c_sit_nfe = 1`. `procNFe` arrives later through normal `distNSU`.
+- Automatic enqueue happens only when `tenant_settings.manual_ciencia = false`. Manual: `POST /api/xml-manager/documents/:id/ciencia` (any role) inserts a `PENDING` manifestation (idempotent) and the `ciencia` job sends it on the next tick; UI shows `Pendente` → `Enviada` → `Registrada`.
 - `656` on this service also locks the company (conservative: same rule as Rule 3).
 - The exact event cStat list and event-service rate limits **must be confirmed against the NT for Manifestação do Destinatário before Milestone 2 ends**; unknown cStats → `REJECTED` + log.
 
@@ -435,12 +437,17 @@ Exactly as the product spec, made precise:
   - `GET /sefaz-requests?companyId=&queryType=&from=&to=&page=` (audit log)
   - `GET /documents?companyId=&from=&to=&chNFe=&emitter=&docType=&cSitNFe=&page=&pageSize=`
   - `GET /documents/:id`, `GET /documents/:id/xml` (download), `POST /documents/export { ids[] | filter }` → streamed ZIP (max 5 000 files)
+  - `POST /documents/:id/ciencia` (manual ciência)
+  - `POST /imports` (multipart `.xml`/`.zip`, max 200 MB) → `{ imported, duplicates, skipped[] }`
+  - `GET|PATCH /settings` (`{ manualCiencia }`, admin for PATCH)
 
 Errors: `{ error: { code: 'COMPANY_LOCKED', message: '<pt-BR text>', details } }`. `code` is English; `message` is `pt-BR` and is what the UI shows.
 
 ## 9. Web UI (`pt-BR`)
 
-Navigation: **Painel**, **Explorador de XML**, **Consulta por Chave**, **Fila de Recuperação**, **Log SEFAZ**, **Empresas**, **Certificados**, **Usuários** (admin), bell **Notificações**.
+Navigation: **Painel**, **Explorador de XML**, **Consulta por Chave**, **Fila de Recuperação**, **Log SEFAZ**, **Empresas e Certificados**, **Configurações** (ciência manual, importar/exportar, usuários), bell **Notificações**.
+
+Approved visual reference: the "Gestor de XML — Telas" canvas (https://claude.ai/artifact/MFuCax6eCT74CVFb5SXPek). Palette: slate-900 sidebar `#0F172A`, page `#F8FAFC`, primary teal `#0F766E`, Inter font; status badges: green Ativo, amber Aguardando, red Bloqueado, blue Recuperando, gray Pausado.
 
 Status labels:
 
@@ -490,7 +497,7 @@ All UI strings live in `web/src/shared/messages.ts` (single `pt-BR` catalog keye
 2. Custom Postgres scheduler instead of pg-boss — the anti-abuse rules are per-CNPJ state, not generic jobs.
 3. Recovery uses at most **15** of the 18 hourly point queries, reserving **3** for manual lookups.
 4. A CNPJ+environment is globally unique across tenants.
-5. Ciência only for authorized (`cSitNFe=1`) summaries; on by default per company.
+5. Ciência only for authorized (`cSitNFe=1`) summaries; manual/automatic mode is one tenant-wide setting (automatic by default).
 6. `656` from the event service also locks the company.
 7. Gaps larger than 5 000 NSUs pause for human review instead of auto-enqueueing.
 8. Transport errors on `distNSU` are treated like 108/109 (backoff), relying on 656-recovery if SEFAZ had processed the call.
