@@ -145,11 +145,16 @@ This phase (design, guardrails, roadmap, scaffold, plan) is produced by a high-c
 
 ## 4. Tenancy, users, security
 
+### 4.0 Two kinds of users (non-negotiable separation)
+- **Platform users** (FuturaNet, the vendor): manage customers ("clientes"), see the health of every customer CNPJ (status, locks, certificate expiry, queue size). By default they see **metadata only, never document content**; any future "support access" to a customer's documents must be an explicit, audited action. The platform admin console is **out of scope for v1 UI** (Roadmap M6), but the data model and authorization layer distinguish the two user kinds from day one; v1 platform operations are CLI commands.
+- **Customer users** (the company using the product): belong to exactly one tenant and see **only their tenant's CNPJs** (a customer may have several CNPJs, e.g. head office + branches). They never see, nor can infer the existence of, other tenants. Isolation is enforced server-side (every query scoped by `tenant_id` taken from the session, never from the request) and covered by tests that attempt cross-tenant access by id.
+- `users.kind` = `PLATFORM` | `CUSTOMER`; `PLATFORM` users have `tenant_id = null`. Same login screen; after login each kind is routed to its own area.
+
 - `tenants(id, name, created_at)`. Created via `pnpm cli create-tenant --name`.
 - `users(id, tenant_id, email unique, password_hash, name, role, created_at, disabled_at)`; roles: `admin` (manages companies, certificates, users) and `member` (read, manual lookup, download). First admin via `pnpm cli create-user --tenant --email --role admin`.
 - Auth: email + password → opaque session token (32 random bytes), stored hashed (SHA-256) in `sessions(id, user_id, token_hash, expires_at)`, sent as `HttpOnly; Secure; SameSite=Lax` cookie. Sessions expire after 12 h idle. CSRF: `SameSite=Lax` + require `Content-Type: application/json` on mutating routes.
 - Login rate-limited (5 failures / 15 min per email+IP) via `@fastify/rate-limit`.
-- **A CNPJ (14 digits) + environment can belong to only one tenant globally** (unique index). Two tenants polling the same CNPJ would produce `656` for each other.
+- A tenant may own many CNPJs. **A CNPJ (14 digits) + environment can belong to only one tenant globally** (unique index). Two tenants polling the same CNPJ would produce `656` for each other.
 - Secrets: `APP_ENCRYPTION_KEY` (32 bytes, base64) from env. PFX bytes and PFX password are each encrypted with AES-256-GCM, random 12-byte IV, stored as `bytea` `iv || ciphertext || authTag`. Key rotation is a roadmap item; store `key_version smallint` now.
 - Decrypted PFX lives only in memory, inside the transport/signer, never in logs or API responses.
 
@@ -174,7 +179,13 @@ All tables: `id uuid pk default gen_random_uuid()`, `created_at timestamptz defa
 
 Upload validates: file opens with the password, contains a private key, is not expired, has CNPJ or CPF OID. Errors in `pt-BR`.
 
-### 5.2 `xm_companies`
+### 5.2 `companies` (shared kernel, used by all modules — not owned by xml-manager)
+
+Companies and certificates live in a shared `companies` area (`server/src/shared/companies/` or a `core` module) because future modules (emission, ERP) need them. xml-manager references them by id. Tables are therefore `companies` and `certificates` (no `xm_` prefix); §5.1 below describes `certificates`.
+
+**Receita Federal lookup:** when a user types a CNPJ, `CompanyRegistryProvider.lookup(cnpj)` fills: razão social, nome fantasia, situação cadastral (+ data), data de abertura, natureza jurídica, porte, capital social, matriz/filial, Simples/MEI, CNAE principal, CNAEs secundários, endereço, telefone/e-mail, QSA (sócios). Stored in `company_registry_snapshots(company_id, provider, fetched_at, payload jsonb)` plus denormalized columns on `companies`. Providers behind the interface: **v1 = BrasilAPI** (free, monthly open data, rate-limited; cache 24 h; tolerate outage — the form still allows manual entry); **later = Serpro Consulta CNPJ** (official, paid, real time), switched by config `COMPANY_REGISTRY_PROVIDER`. Inscrição estadual comes from SEFAZ `CadConsultaCadastro4` using the company's A1 certificate (per-UF endpoint; UFs not supporting it → field left for manual entry). "Atualizar dados" re-fetches on demand.
+
+Original xml-manager columns:
 | column | type | notes |
 |---|---|---|
 | tenant_id | uuid | |
@@ -445,7 +456,7 @@ Errors: `{ error: { code: 'COMPANY_LOCKED', message: '<pt-BR text>', details } }
 
 ## 9. Web UI (`pt-BR`)
 
-Navigation: **Painel**, **Explorador de XML**, **Consulta por Chave**, **Fila de Recuperação**, **Log SEFAZ**, **Empresas e Certificados**, **Configurações** (ciência manual, importar/exportar, usuários), bell **Notificações**.
+Navigation is an **accordion sidebar**: each group header (with icon and chevron) opens/closes its items; the group containing the current page starts open. The whole sidebar can also be collapsed to a 72 px icon rail via the ☰ button. Groups: **Gestor de XML** (Painel, Explorador de XML, Consulta por chave, Fila de recuperação, Log SEFAZ), **Cadastros** (Empresas, Certificados), **Sistema** (Configurações, Usuários). Each future module adds one group. Previous flat list for reference: **Painel**, **Explorador de XML**, **Consulta por Chave**, **Fila de Recuperação**, **Log SEFAZ**, **Empresas e Certificados**, **Configurações** (ciência manual, importar/exportar, usuários), bell **Notificações**.
 
 Approved visual reference: the "Gestor de XML — Telas" canvas (https://claude.ai/artifact/MFuCax6eCT74CVFb5SXPek). Palette: slate-900 sidebar `#0F172A`, page `#F8FAFC`, primary teal `#0F766E`, Inter font; status badges: green Ativo, amber Aguardando, red Bloqueado, blue Recuperando, gray Pausado.
 
