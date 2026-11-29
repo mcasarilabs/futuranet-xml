@@ -1,6 +1,6 @@
 # Gestor de XML — Design Document
 
-- **Status:** Draft, pending approval
+- **Status:** Approved by product owner (2026-11-29)
 - **Date:** 2026-11-27
 - **Module:** `xml-manager` (first module of the FuturaNet fiscal platform)
 - **Normative source:** SEFAZ NT 2014.002 v1.21 (`NFeDistribuicaoDFe`) + NT for `NFeRecepcaoEvento` (Manifestação do Destinatário). Where this document and the NT disagree, the NT wins and this document must be corrected.
@@ -78,7 +78,7 @@ This phase (design, guardrails, roadmap, scaffold, plan) is produced by a high-c
 | Password hashing | `@node-rs/argon2` (argon2id) |
 | ZIP export | `archiver` (streamed) |
 | Logging | `pino` (JSON). Never log PFX bytes, passwords, session tokens. |
-| Frontend | React 18, Vite, React Router, TanStack Query, Tailwind CSS, shadcn/ui |
+| Frontend | React 18, Vite, React Router, TanStack Query, Tailwind CSS, shadcn/ui, Recharts (charts), lucide-react (icons) |
 | Tests | Vitest (server + web), real PostgreSQL for integration tests (Docker Compose `db-test` service), Testing Library for web |
 | Lint/format | ESLint (typescript-eslint, `import/no-restricted-paths`), Prettier |
 | Runtime packaging | Docker Compose: `db` (Postgres), `app` (API + serves built web), `worker` (same image, different entrypoint) |
@@ -451,6 +451,7 @@ Exactly as the product spec, made precise:
   - `POST /documents/:id/ciencia` (manual ciência)
   - `POST /imports` (multipart `.xml`/`.zip`, max 200 MB) → `{ imported, duplicates, skipped[] }`
   - `GET|PATCH /settings` (`{ manualCiencia }`, admin for PATCH)
+  - `GET /dashboard?companyId=&from=&to=` (KPIs, daily series, per-CNPJ status rows, latest events, latest 10 documents)
 
 Errors: `{ error: { code: 'COMPANY_LOCKED', message: '<pt-BR text>', details } }`. `code` is English; `message` is `pt-BR` and is what the UI shows.
 
@@ -458,7 +459,49 @@ Errors: `{ error: { code: 'COMPANY_LOCKED', message: '<pt-BR text>', details } }
 
 Navigation is an **accordion sidebar**: each group header (with icon and chevron) opens/closes its items; the group containing the current page starts open. The whole sidebar can also be collapsed to a 72 px icon rail via the ☰ button. Groups: **Gestor de XML** (Painel, Explorador de XML, Consulta por chave, Fila de recuperação, Log SEFAZ), **Cadastros** (Empresas, Certificados), **Sistema** (Configurações, Usuários). Each future module adds one group. Previous flat list for reference: **Painel**, **Explorador de XML**, **Consulta por Chave**, **Fila de Recuperação**, **Log SEFAZ**, **Empresas e Certificados**, **Configurações** (ciência manual, importar/exportar, usuários), bell **Notificações**.
 
-Approved visual reference: the "Gestor de XML — Telas" canvas (https://claude.ai/artifact/MFuCax6eCT74CVFb5SXPek). Palette: slate-900 sidebar `#0F172A`, page `#F8FAFC`, primary teal `#0F766E`, Inter font; status badges: green Ativo, amber Aguardando, red Bloqueado, blue Recuperando, gray Pausado.
+### 9.1 Approved layout (reference image: `docs/design/painel-referencia.jpg`)
+
+The approved look is the reference image (approved by the product owner on 2026-11-29). Product name in the UI: **"GestorXML"** (placeholder; must come from one constant `PRODUCT_NAME` in `web/src/shared/brand.ts` so it can be renamed in one place). The earlier canvas (https://claude.ai/artifact/MFuCax6eCT74CVFb5SXPek) remains the reference for the *other* screens' content, restyled to this look.
+
+**Design tokens** (Tailwind theme, `web/tailwind.config.ts`):
+| token | value | use |
+|---|---|---|
+| `sidebar` | `#0F172A` | sidebar background; text `#E2E8F0`, muted `#94A3B8` |
+| `sidebar-active` | `#334155` | selected sub-item background |
+| `page` | `#F8FAFC` | main background |
+| `card` | `#FFFFFF`, border `#E2E8F0`, radius 12 px, shadow `0 1px 2px rgb(15 23 42 / 0.06)` | all panels |
+| `primary` | `#4F46E5` (hover `#4338CA`) | primary buttons ("Importar XML"), focus rings |
+| `chart-a` / `chart-b` | `#6366F1` / `#10B981` | chart series |
+| status | success `#DCFCE7/#166534`, warning `#FEF3C7/#92400E`, danger `#FEE2E2/#991B1B`, info `#DBEAFE/#1E40AF`, neutral `#E2E8F0/#1E293B` | badges (bg/text) |
+| font | Inter 400/500/600/700 | everything |
+
+**App shell**
+- **Sidebar (dark, 264 px; collapsible to 72 px icon rail via ☰):**
+  1. Logo mark + `GestorXML`.
+  2. **CNPJ selector** (pill button): `Todos os CNPJs` or `Matriz • CNPJ 12.345.678/0001-90` / `Filial • …`. Lists only the current tenant's companies. The selection is global UI state (persisted in `localStorage`) and filters every screen.
+  3. **Accordion groups** (icon + label + chevron; click toggles; the group of the current page starts open): **Gestor de XML** → Painel, Explorador de XML, Consulta por chave, Fila de recuperação (amber count badge = PENDING items), Log SEFAZ (status dot: green ok / amber backoff / red any CNPJ locked or paused); **Cadastros** → Empresas, Certificados; **Sistema** → Configurações, Usuários.
+  4. Footer: SEFAZ health chip `SEFAZ Nacional • Operacional` (green) / `Instável` (amber: any 108/109/transport error in the last 15 min) / `Indisponível` (red: all requests in last 15 min failed); user avatar (initials) + name, menu with "Sair".
+- **Header (each page):** title + one-line subtitle on the left; on the right a global search box (`Buscar por chave de 44 dígitos, CNPJ ou número…` → opens Explorador filtered), a period selector (`Novembro 2026`, month granularity, default current month), and the page's primary action button.
+
+**Painel (home)**, top to bottom:
+1. Title `Painel de Gestão XML`, subtitle `Visão consolidada de notas recebidas, manifestação e sincronização SEFAZ`; primary button `+ Importar XML`.
+2. **KPI row (4 cards):**
+   - `XMLs Recebidos` — count of documents ingested in the period (all doc types) + green chip `+8,4% este mês` (vs previous equal period; red if negative) + small sparkline (daily counts).
+   - `Valor Total Movimentado` — sum of `v_nf` of distinct NF-e (`PROC_NFE`, else `RES_NFE`, deduplicated by `ch_nfe`, excluding canceled/denied) emitted in the period; caption `NF-e`.
+   - `Fila de Recuperação` — amber pill `N pendentes` (PENDING items) + caption `Reprocessamento automático ativo` (or `Nenhuma lacuna` when 0).
+   - `Sincronização SEFAZ` — success rate over the last 24 h = requests with a SEFAZ answer that is not 108/109 ÷ all requests, as `99,98%` + colored dot; caption `Última leitura há 2 min` (last COMPLETED request).
+3. **Chart card** `Volume de Captura Diária`: grouped bars per day of the period, series `NF-e completa` (chart-b) and `Resumos e eventos` (chart-a), plus a smoothed area line of the total. Recharts.
+4. **Right column (beside chart):**
+   - `Consulta Rápida por Chave`: input (44 digits, masked) + `Consultar` → same flow as the Consulta por chave page (§6.6), result toast + link to the document.
+   - `Status Fila & SEFAZ`: **one row per CNPJ** in scope (selector), each with colored dot + short text, e.g. `Matriz • Ativo • sincronizado 11:42`, `Filial Santos • Recuperando 2/5`, `Serviços • Bloqueado (656) • 58:40` (countdown ticks client-side), then up to 3 latest system events (`Manifestação automática • 11:40`). Clicking a CNPJ row opens a drawer with the full sync-state detail (status badge, último NSU local, máx. NSU, cota `X / 18`, próxima consulta, botões Retomar/Ressincronizar when applicable).
+5. **Table card** `Últimos XMLs Capturados` (10 rows, link `Ver todos` → Explorador): columns `Documento` (`NF-e nº 000.482.910` or `Evento • Cancelamento`), `Emitente`, `Valor`, `Status SEFAZ` badge (`Autorizada` green, `Cancelada` red, `Denegada` neutral, `Aguardando ciência` info, `Ciência registrada` info), `Data/Hora`, `Ações` (download XML icon; `Dar ciência` icon-button when pending).
+
+**Scope notes vs. the reference image** (architect calls):
+- The image shows **CT-e** — out of scope for v1 (NF-e only). Labels say NF-e.
+- The image shows a **DANFE** action — DANFE PDF generation is **not in v1**; listed in the Roadmap. v1 shows only "Baixar XML".
+- Sparkline/percent, chart and KPIs are computed by one endpoint `GET /api/xml-manager/dashboard?companyId=&from=&to=` returning all numbers in one call.
+
+Other screens (Explorador, Consulta por chave, Fila de recuperação, Log SEFAZ, Empresas, Certificados, Configurações, Usuários) follow the content of the canvas artboards, restyled with the shell and tokens above.
 
 Status labels:
 
@@ -473,15 +516,6 @@ Status labels:
 | PAUSED_AUDIT | `Pausado — requer revisão` |
 | DISABLED | `Desativado` |
 
-Painel card per company:
-```
-┌ FUTURANET LTDA — 12.345.678/0001-90 (Produção) ───────────┐
-│ [Aguardando janela de 1h · 42:17]                          │
-│ Último NSU local: 000000000012345   Máx. NSU: 000000000012345 │
-│ Consultas pontuais na última hora: 4 / 18                  │
-│ Última sincronização: 27/11/2026 14:03                     │
-└────────────────────────────────────────────────────────────┘
-```
 Polling every 5 s (TanStack Query `refetchInterval`); countdowns tick client-side. Dates `dd/MM/yyyy HH:mm` in `America/Sao_Paulo`, money `R$ 1.234,56`, CNPJ masked `00.000.000/0000-00`.
 
 Explorador de XML: filters (empresa, período de emissão, chave, CNPJ/nome do emitente, tipo: `NF-e completa` / `Resumo NF-e` / `Eventos`, situação: `Autorizada` / `Denegada` / `Cancelada`), paged table, row click → drawer with structured fields + "Baixar XML", multi-select → "Exportar ZIP".
