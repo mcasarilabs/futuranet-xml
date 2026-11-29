@@ -162,7 +162,7 @@ This phase (design, guardrails, roadmap, scaffold, plan) is produced by a high-c
 
 All tables: `id uuid pk default gen_random_uuid()`, `created_at timestamptz default now()`, `updated_at timestamptz`. NSUs are stored as `bigint` and formatted to 15-digit zero-padded strings only at the SEFAZ boundary (`formatNsu(n) = n.toString().padStart(15,'0')`).
 
-### 5.1 `xm_certificates`
+### 5.1 `certificates` (shared)
 | column | type | notes |
 |---|---|---|
 | tenant_id | uuid | |
