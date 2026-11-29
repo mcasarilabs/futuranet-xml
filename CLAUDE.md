@@ -22,12 +22,12 @@ docs/                       design, roadmap, plans
 Commands (run from repo root):
 ```
 pnpm install
-pnpm db:up            # start local Postgres (docker compose) — or use DATABASE_URL to an existing one
+pnpm db:up            # start local Postgres 16 (docker compose, port 54329) — or point .env to an existing one
 pnpm db:migrate       # apply migrations to DATABASE_URL and TEST_DATABASE_URL
 pnpm test             # all tests (server + web)
 pnpm lint             # eslint
 pnpm typecheck        # tsc --noEmit in every package
-pnpm verify           # lint + typecheck + test — MUST be green before every commit
+pnpm verify           # lint + format:check + typecheck + test — MUST be green before every commit
 ```
 
 ## 2. Modular Monolith boundaries

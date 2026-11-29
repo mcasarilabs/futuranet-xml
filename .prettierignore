@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+server/drizzle/
+server/test/fixtures/
+docs/
+CLAUDE.md
+README.md
