@@ -267,7 +267,7 @@ export type Effect =
   | { kind: 'NOTIFY'; notification: NotificationKind; params?: Record<string, string | number> }
   | { kind: 'CONTINUE_DIST' };                         // caller should run the next distNSU cycle immediately
 export type NotificationKind = 'CERT_EXPIRING_30' | 'CERT_EXPIRING_15' | 'CERT_EXPIRING_7' | 'CERT_EXPIRED'
-  | 'SYNC_PAUSED_AUTH' | 'SYNC_AUDIT_589' | 'SYNC_REQUEST_INVALID' | 'SYNC_GAP_TOO_LARGE' | 'SEFAZ_UNAVAILABLE';
+  | 'SYNC_PAUSED_AUTH' | 'SYNC_AUDIT_589' | 'SYNC_REQUEST_INVALID' | 'SYNC_GAP_TOO_LARGE' | 'SYNC_MANUAL_RESYNC' | 'SEFAZ_UNAVAILABLE';
 export interface TransitionResult { state: SyncState; effects: Effect[] }
 
 // domain/sync-state-machine.ts
@@ -374,7 +374,7 @@ export class IngestionService {
 // application/dist-sync-service.ts
 export class DistSyncService { runForCompany(companyId: string, workerId: string): Promise<{ cycles: number; finalStatus: SyncStatus }> } // max 20 cycles
 // application/gap-recovery-service.ts
-export class GapRecoveryService { runForCompany(companyId: string): Promise<{ processed: number; stoppedBy: 'QUOTA' | 'LOCK' | 'DONE' | 'ERROR' }> }
+export class GapRecoveryService { runForCompany(companyId: string, workerId?: string /* when given, renews the dist/recovery lease between items */): Promise<{ processed: number; stoppedBy: 'QUOTA' | 'LOCK' | 'DONE' | 'ERROR' }> }
 // application/ciencia-service.ts
 export class CienciaService { requestManual(tenantId: string, documentId: string): Promise<'ENQUEUED' | 'ALREADY_REQUESTED' | 'NOT_APPLICABLE'>; sendPendingForCompany(companyId: string): Promise<{ sent: number }> }
 // application/lookup-service.ts
