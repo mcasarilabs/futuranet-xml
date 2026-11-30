@@ -387,7 +387,7 @@ For `consNSU`/`consChNFe`: `138` store doc; `137` "not found"; `656` → company
 
 ### 6.6 Manual `consChNFe`
 
-`POST /api/xml-manager/companies/:id/lookups/access-key { chNFe }`: validates 44 digits + mod-11 check digit; goes through the gateway synchronously (origin `MANUAL`). Responses: `200` with document, `404`-style business result for 137/document-level codes (with `pt-BR` `xMotivo` mapping), `409 CompanyLocked {until}`, `429 QuotaExceeded {retryAt, used, limit}`. Returns only NF-e (never events) per NT.
+`POST /api/xml-manager/companies/:id/lookups/access-key { chNFe }`: validates 44 digits + mod-11 check digit; goes through the gateway synchronously (origin `MANUAL`). Responses: `200 { status: 'FOUND', documentId }`, or `200 { status: 'NOT_FOUND', cStat, message }` for 137/document-level codes (`message` = pt-BR text; HTTP 404 is reserved for tenancy/missing resources), `409 CompanyLocked {until}`, `429 QuotaExceeded {retryAt, used, limit}`. Returns only NF-e (never events) per NT.
 
 ### 6.7 Ciência automática (`NFeRecepcaoEvento4`, event 210210)
 
@@ -453,6 +453,8 @@ Exactly as the product spec, made precise:
   - `POST /imports` (multipart `.xml`/`.zip`, max 200 MB) → `{ imported, duplicates, skipped[] }`
   - `GET|PATCH /settings` (`{ manualCiencia }`, admin for PATCH)
   - `GET /dashboard?companyId=&from=&to=` (KPIs, daily series, per-CNPJ status rows, latest events, latest 10 documents)
+
+Route placement: companies, certificates, settings, users and notifications are shared-kernel routes under `/api/companies`, `/api/certificates`, `/api/settings`, `/api/users`, `/api/notifications` (the paths written as `/xml-manager/companies…` above for sync/recovery/lookup actions stay under `/api/xml-manager`). The authoritative list is plan contract C7.
 
 Errors: `{ error: { code: 'COMPANY_LOCKED', message: '<pt-BR text>', details } }`. `code` is English; `message` is `pt-BR` and is what the UI shows.
 
