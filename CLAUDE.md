@@ -98,7 +98,9 @@ Report the actual command output summary (number of tests passed). "Should work"
 
 ## 8. Working agreement for the executor model
 
-- Execute `docs/plans/xml-manager-plan.md` **task by task, in order**. Do not skip, merge, or reorder tasks.
+- Execute the plan **task by task, in order**: read `docs/plans/xml-manager-plan.md` (header only, see its "How to execute (cost rules)") and **only the milestone file** you are executing, `docs/plans/milestones/M<N>.md`. Never load the other milestone files. Do not skip, merge, or reorder tasks.
+- Cost rules: one commit per task; print only summary lines of `pnpm verify`; do not re-read files you just wrote; `/clear` between milestones; stop at the end of each milestone and report.
+- Models: follow the per-task model table of the milestone file (haiku = mechanical, sonnet = risky). **A task that fails twice is escalated to sonnet**; never keep retrying on the cheaper model.
 - Do not add dependencies not listed in the plan or design. Do not change the stack.
 - Do not rename files, tables, routes or types defined in the design/plan.
 - If a task is ambiguous or impossible as written: stop, explain, and propose the smallest fix. Do not invent architecture.
