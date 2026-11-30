@@ -16,6 +16,7 @@ Requirements: Node.js 22, pnpm 10, Docker (or an existing PostgreSQL 16).
 cp .env.example .env        # then set APP_ENCRYPTION_KEY
 pnpm install
 pnpm db:up                  # PostgreSQL 16 on localhost:54329 (dbs: gestorxml, gestorxml_test)
+                            # no Docker? use: pnpm db:up:local
 pnpm db:migrate
 pnpm verify                 # lint + typecheck + tests
 pnpm dev:api                # http://localhost:3000/api/health

@@ -23,6 +23,7 @@ Commands (run from repo root):
 ```
 pnpm install
 pnpm db:up            # start local Postgres 16 (docker compose, port 54329) — or point .env to an existing one
+pnpm db:up:local      # same, WITHOUT Docker (cloud sandbox / CI): bash scripts/pg-local.sh — run it first in every fresh session; the database stops when the sandbox is recycled
 pnpm db:migrate       # apply migrations to DATABASE_URL and TEST_DATABASE_URL
 pnpm test             # all tests (server + web)
 pnpm lint             # eslint
