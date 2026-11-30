@@ -36,6 +36,7 @@ This phase (design, guardrails, roadmap, scaffold, plan) is produced by a high-c
 - Other manifestation events (Confirmação `210200`, Desconhecimento `210220`, Operação não Realizada `210240`). The event-sending code must be generic enough to add them later (see Roadmap).
 - Bulk historical recovery by importing access-key lists (`consChNFe` queue). Roadmap item. (Importing XML *files* is in scope, see goal 6a.)
 - CT-e, MDF-e, NFS-e, NFC-e.
+- Alphanumeric CNPJs (Receita Federal, from July 2026). v1 validates and stores numeric CNPJs only; see Roadmap.
 - Self-service sign-up, billing, plans. Tenants are created by a platform admin via CLI.
 - Email/WhatsApp notifications. v1 alerts are in-app only.
 - Languages other than `pt-BR` in the UI. No i18n framework; one message catalog.

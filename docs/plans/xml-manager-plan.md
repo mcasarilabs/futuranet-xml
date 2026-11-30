@@ -23,6 +23,8 @@
 - Customer data tables have `tenant_id`; repositories take `tenantId` first; cross-tenant access by id returns 404.
 - UI text pt-BR only via `web/src/shared/messages.ts`; server user-facing text via `server/src/shared/i18n/messages.pt-BR.ts`.
 - Product name: `PRODUCT_NAME` from `web/src/shared/brand.ts` (`"GestorXML"`).
+- CNPJ: v1 handles **numeric** 14-digit CNPJs only (alphanumeric CNPJs issued by Receita Federal from July 2026 are a v1.x item, see `docs/ROADMAP.md`). All CNPJ validation/normalization lives in `server/src/shared/ids/cnpj.ts` and `web/src/shared/ids.ts` so the change stays local.
+- Test CNPJ: `TEST_CNPJ = '12345678000195'` (valid check digits). `12345678000190` is **invalid**; never use it.
 - No test or script calls real SEFAZ or BrasilAPI; HTTP is always faked.
 - Commands: `pnpm --filter @gestorxml/server test -- <path>` (single server test file), `pnpm --filter @gestorxml/web test -- <path>`, `pnpm --filter @gestorxml/server db:generate` (after schema changes), `pnpm db:migrate`, `pnpm verify` (before every commit).
 - One commit per task, Conventional Commits in English.
@@ -31,10 +33,10 @@
 
 These five failure modes are the most likely to hurt real users. Each has a pinned test in the task named after it.
 
-1. **Process crash or timeout between dispatch and response** (worker killed mid-HTTP call): the `IN_FLIGHT` row must still count toward the quota, a stale lease must expire and the CNPJ must not be dispatched twice concurrently. Pinned in **M2-T17** (gateway) and **M2-T22** (lease expiry).
+1. **Process crash or timeout between dispatch and response** (worker killed mid-HTTP call): the `IN_FLIGHT` row must still count toward the quota, a stale lease must expire and the CNPJ must not be dispatched twice concurrently. Pinned in **M2-T25** (gateway) and **M2-T21** (lease expiry).
 2. **SEFAZ responds with 656 but without `ultNSU`, or with `ultNSU ≤ local`**: lock only, enqueue nothing, never move `local_ult_nsu` backwards. Pinned in **M3-T2**.
-3. **docZip without `NSU` attribute, or a corrupt docZip** in an otherwise valid batch: the batch is persisted, the bad item is stored as `UNKNOWN`, `ultNSU` still advances. Pinned in **M1-T9** and **M2-T19**.
-4. **Same document arriving twice from different sources** (distNSU, then recovery consNSU, then manual import): exactly one row, the `RES_NFE` → `PROC_NFE` link is set, no duplicate ciência. Pinned in **M2-T19** and **M4-T21**.
+3. **docZip without `NSU` attribute, or a corrupt docZip** in an otherwise valid batch: the batch is persisted, the bad item is stored as `UNKNOWN`, `ultNSU` still advances. Pinned in **M1-T8** (corrupt docZip), **M1-T9** (docZip without NSU), **M2-T31** (ingestion) and **M2-T33** (end-to-end distNSU).
+4. **Same document arriving twice from different sources** (distNSU, then recovery consNSU, then manual import): exactly one row, the `RES_NFE` → `PROC_NFE` link is set, no duplicate ciência. Pinned in **M2-T32** (ingestion) and **M4-T21** (import).
 5. **User of tenant A requesting a resource of tenant B by id** (documents, companies, certificates, recovery queue, sync state, XML download, ZIP export): 404 with no data leaked. Pinned in **M4-T8** and in every M4 route task.
 
 ---

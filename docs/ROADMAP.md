@@ -21,6 +21,7 @@ Design: `docs/design/xml-manager-design.md`. Implementation plan: `docs/plans/xm
 - SEFAZ `CadConsultaCadastro4` per-UF implementation for Inscrição Estadual.
 - PF (CPF) certificates and interested parties.
 - Email notifications; encryption key rotation; S3-compatible `XmlStorage`.
+- **Alphanumeric CNPJ** (Receita Federal issues them from July 2026): accept `[0-9A-Z]{12}[0-9]{2}`, check digits with each character valued `charCode - 48` (same weights, mod 11), uppercase normalization, masks `AA.AAA.AAA/AAAA-DD`. Confirm first that the SEFAZ `distDFeInt`/`TCnpj` schema and the certificate OIDs accept them. Localized in `shared/ids/cnpj.ts` (server) and `shared/ids.ts` (web); DB columns are already `char(14)`.
 - "Coexistence mode" per CNPJ (no SEFAZ polling, import-only) if customers keep a second system.
 
 ## M6 — Platform admin console (vendor side)
