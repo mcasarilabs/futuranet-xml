@@ -187,6 +187,70 @@ function onDist(
   }
 }
 
+/** Rule 3 for any service: block ALL requests for lockMinutes (no gap planning). */
+function lockAll(
+  state: SyncState,
+  cStat: string,
+  xMotivo: string,
+  now: Date,
+  config: SyncConfig,
+): TransitionResult {
+  return {
+    state: {
+      ...state,
+      status: 'LOCKED_656',
+      lockedUntil: addMinutes(now, config.lockMinutes),
+      lastCStat: cStat,
+      lastXMotivo: xMotivo,
+    },
+    effects: [],
+  };
+}
+
+type PointEvent = Extract<SyncEvent, { kind: 'POINT_RESPONSE' }>;
+
+/** consNSU / consChNFe: only lock, availability and auth/validity errors affect the company. */
+function onPoint(
+  state: SyncState,
+  event: PointEvent,
+  now: Date,
+  config: SyncConfig,
+): TransitionResult {
+  switch (classifyDistCStat(event.cStat)) {
+    case 'IMPROPER_CONSUMPTION':
+      return lockAll(state, event.cStat, event.xMotivo, now, config);
+    case 'SERVICE_UNAVAILABLE':
+    case 'UNKNOWN':
+      return enterBackoff({ ...state, lastCStat: event.cStat, lastXMotivo: event.xMotivo }, now);
+    case 'AUTH_ERROR':
+      return pauseAuth(state, event.cStat, event.xMotivo);
+    case 'REQUEST_INVALID':
+      return pauseInvalid(state, event.cStat, event.xMotivo);
+    default:
+      // Found / not found / document-level rejection / 589: a failed lookup, not a company state.
+      return { state, effects: [] };
+  }
+}
+
+type EventResponse = Extract<SyncEvent, { kind: 'EVENT_RESPONSE' }>;
+
+/** Ciência results: 656 locks (conservative Rule 3), auth errors pause; the rest is per-event. */
+function onEvent(
+  state: SyncState,
+  event: EventResponse,
+  now: Date,
+  config: SyncConfig,
+): TransitionResult {
+  switch (event.resultClass) {
+    case 'IMPROPER_CONSUMPTION':
+      return lockAll(state, event.cStat, event.xMotivo, now, config);
+    case 'AUTH_ERROR':
+      return pauseAuth(state, event.cStat, event.xMotivo);
+    default:
+      return { state, effects: [] };
+  }
+}
+
 /**
  * The per-CNPJ synchronization state machine (design §6.1). Pure: returns a new state and the
  * effects the caller must apply in the same transaction; never touches the input.
@@ -200,6 +264,10 @@ export function transition(
   switch (event.kind) {
     case 'DIST_RESPONSE':
       return onDist(state, event, now, config);
+    case 'POINT_RESPONSE':
+      return onPoint(state, event, now, config);
+    case 'EVENT_RESPONSE':
+      return onEvent(state, event, now, config);
     case 'TRANSPORT_ERROR':
       return enterBackoff(state, now);
     default:
