@@ -2,7 +2,13 @@
 import { gunzipSync } from 'node:zlib';
 import { XMLValidator } from 'fast-xml-parser';
 import { describe, expect, it } from 'vitest';
-import { FIXTURE_CH_NFE, buildRetDistDFeInt, gzipBase64, loadFixture } from './fixtures.js';
+import {
+  FIXTURE_CH_NFE,
+  FIXTURE_CH_NFE_2,
+  buildRetDistDFeInt,
+  gzipBase64,
+  loadFixture,
+} from './fixtures.js';
 
 const INNER_DOCS = [
   'doc-res-nfe.xml',
@@ -116,5 +122,36 @@ describe('distribution response fixtures', () => {
 
   it('ret-dist-656.xml returns ultNSU 000000000000010', () => {
     expect(loadFixture('ret-dist-656.xml')).toContain('<ultNSU>000000000000010</ultNSU>');
+  });
+});
+
+const EVENT_AND_SOAP = [
+  'ret-evento-135.xml',
+  'ret-evento-573.xml',
+  'soap-ret-dist-137.xml',
+  'soap-ret-env-evento-135.xml',
+  'soap-fault.xml',
+];
+
+describe('event and SOAP fixtures', () => {
+  it.each(EVENT_AND_SOAP)('%s is well-formed', (name) => {
+    expect(XMLValidator.validate(loadFixture(name))).toBe(true);
+  });
+
+  it('ret-evento-135.xml has two registered events with protocols', () => {
+    const xml = loadFixture('ret-evento-135.xml');
+    expect(xml.match(/<retEvento /g)).toHaveLength(2);
+    expect(xml).toContain('<nProt>891260000012345</nProt>');
+    expect(xml).toContain(`<chNFe>${FIXTURE_CH_NFE_2}</chNFe>`);
+  });
+
+  it('ret-evento-573.xml is a duplicate without protocol', () => {
+    const xml = loadFixture('ret-evento-573.xml');
+    expect(xml).toContain('<cStat>573</cStat>');
+    expect(xml).not.toContain('<nProt>');
+  });
+
+  it('soap-fault.xml is a SOAP 1.2 fault', () => {
+    expect(loadFixture('soap-fault.xml')).toContain('<soap:Fault>');
   });
 });
