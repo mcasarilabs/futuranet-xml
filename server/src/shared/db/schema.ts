@@ -1,6 +1,10 @@
 /**
- * Aggregated Drizzle schema used by drizzle-kit and the db client.
- * Shared tables and each module's `dbSchema` are re-exported here as they are created
- * (see docs/plans/xml-manager-plan.md). Keep this file as re-exports only.
+ * Aggregated Drizzle schema of the SHARED tables (used by the db client and drizzle-kit).
+ * Module tables live in modules/<name>/infra/tables.ts and are read by drizzle-kit through its
+ * `schema` globs (shared/ must never import modules/, CLAUDE.md §2.2). Re-exports only.
  */
-export {};
+export { notifications } from './tables/notifications.js';
+export { sessions } from './tables/sessions.js';
+export { tenantSettings } from './tables/tenant-settings.js';
+export { tenants } from './tables/tenants.js';
+export { users } from './tables/users.js';
