@@ -155,4 +155,81 @@ export class SyncStateRepo {
       };
     });
   }
+
+  /**
+   * Cross-tenant: call only from jobs/ (CLAUDE.md §2.6). Atomically claims one company whose
+   * distNSU may run now (ACTIVE, or WAITING_WINDOW past dist_not_before; no lock, no backoff, no
+   * live lease) and gives it a lease. SKIP LOCKED makes concurrent workers pick different
+   * companies; a stale lease (crashed worker) can be re-claimed once it expires.
+   */
+  async claimForDist(
+    workerId: string,
+    now: Date,
+    leaseMs = 90_000,
+    excludeCompanyIds: string[] = [],
+  ): Promise<{ tenantId: string; companyId: string } | null> {
+    const at = sql`${now.toISOString()}::timestamptz`;
+    const until = sql`${new Date(now.getTime() + leaseMs).toISOString()}::timestamptz`;
+    // Drizzle expands JS arrays into parenthesised lists, so the exclusion is built explicitly.
+    const exclusion =
+      excludeCompanyIds.length > 0
+        ? sql`AND company_id NOT IN (${sql.join(
+            excludeCompanyIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})`
+        : sql``;
+    const result = await this.db.execute(sql`
+      UPDATE xm_sync_state SET lease_owner = ${workerId}, lease_until = ${until}, updated_at = ${at}
+      WHERE company_id = (
+        SELECT company_id FROM xm_sync_state
+        WHERE status IN ('ACTIVE', 'WAITING_WINDOW')
+          AND (dist_not_before IS NULL OR dist_not_before <= ${at})
+          AND (locked_until IS NULL OR locked_until <= ${at})
+          AND (backoff_until IS NULL OR backoff_until <= ${at})
+          AND (lease_until IS NULL OR lease_until <= ${at})
+          ${exclusion}
+        ORDER BY last_success_at NULLS FIRST, company_id
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED)
+      RETURNING tenant_id, company_id`);
+    const row = result.rows[0] as { tenant_id: string; company_id: string } | undefined;
+    return row ? { tenantId: row.tenant_id, companyId: row.company_id } : null;
+  }
+
+  /** Cross-tenant. Extends a lease, but only while this worker still holds a live one. */
+  async renewLease(
+    companyId: string,
+    workerId: string,
+    now: Date,
+    leaseMs = 90_000,
+  ): Promise<boolean> {
+    const at = sql`${now.toISOString()}::timestamptz`;
+    const until = sql`${new Date(now.getTime() + leaseMs).toISOString()}::timestamptz`;
+    const result = await this.db.execute(sql`
+      UPDATE xm_sync_state SET lease_until = ${until}, updated_at = ${at}
+      WHERE company_id = ${companyId}::uuid AND lease_owner = ${workerId} AND lease_until > ${at}`);
+    return result.rowCount === 1;
+  }
+
+  /** Cross-tenant. A no-op for a worker that does not own the lease. */
+  async releaseLease(companyId: string, workerId: string): Promise<void> {
+    await this.db.execute(sql`
+      UPDATE xm_sync_state SET lease_owner = NULL, lease_until = NULL
+      WHERE company_id = ${companyId}::uuid AND lease_owner = ${workerId}`);
+  }
+
+  /** Cross-tenant. Companies whose lock, backoff or window has expired (input of the TICK job). */
+  async listTickCandidates(now: Date): Promise<Array<{ tenantId: string; companyId: string }>> {
+    const at = sql`${now.toISOString()}::timestamptz`;
+    const result = await this.db.execute(sql`
+      SELECT tenant_id, company_id FROM xm_sync_state
+      WHERE (status = 'LOCKED_656' AND locked_until <= ${at})
+         OR (status = 'BACKOFF' AND backoff_until <= ${at})
+         OR (status = 'WAITING_WINDOW' AND dist_not_before <= ${at})
+      ORDER BY company_id`);
+    return result.rows.map((row) => {
+      const r = row as { tenant_id: string; company_id: string };
+      return { tenantId: r.tenant_id, companyId: r.company_id };
+    });
+  }
 }
