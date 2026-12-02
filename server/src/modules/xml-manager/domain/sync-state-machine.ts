@@ -251,6 +251,50 @@ function onEvent(
   }
 }
 
+function isDue(at: Date | null, now: Date): boolean {
+  return at !== null && at.getTime() <= now.getTime();
+}
+
+/**
+ * Expiry evaluation. A lock/backoff/window that has passed moves the company on; everything else
+ * (including PAUSED_AUDIT after GAP_TOO_LARGE) waits for an admin action.
+ */
+function onTick(state: SyncState, now: Date): TransitionResult {
+  const afterLock = state.recoveryTargetNsu !== null ? 'RECOVERING_GAPS' : 'ACTIVE';
+  if (state.status === 'LOCKED_656' && isDue(state.lockedUntil, now)) {
+    return { state: { ...state, status: afterLock, lockedUntil: null }, effects: [] };
+  }
+  if (state.status === 'BACKOFF' && isDue(state.backoffUntil, now)) {
+    return {
+      state: {
+        ...state,
+        status: state.resumeStatus ?? afterLock,
+        resumeStatus: null,
+        backoffUntil: null,
+      },
+      effects: [],
+    };
+  }
+  if (state.status === 'WAITING_WINDOW' && isDue(state.distNotBefore, now)) {
+    return { state: { ...state, status: 'ACTIVE', distNotBefore: null }, effects: [] };
+  }
+  return { state, effects: [] };
+}
+
+/** Driven by M3: every NSU up to the target is resolved, so local NSU may jump to the target. */
+function onRecoveryComplete(state: SyncState): TransitionResult {
+  if (state.status !== 'RECOVERING_GAPS') return { state, effects: [] };
+  return {
+    state: {
+      ...state,
+      status: 'ACTIVE',
+      localUltNsu: Math.max(state.localUltNsu, state.recoveryTargetNsu ?? state.localUltNsu),
+      recoveryTargetNsu: null,
+    },
+    effects: [],
+  };
+}
+
 /**
  * The per-CNPJ synchronization state machine (design §6.1). Pure: returns a new state and the
  * effects the caller must apply in the same transaction; never touches the input.
@@ -270,6 +314,10 @@ export function transition(
       return onEvent(state, event, now, config);
     case 'TRANSPORT_ERROR':
       return enterBackoff(state, now);
+    case 'TICK':
+      return onTick(state, now);
+    case 'RECOVERY_COMPLETE':
+      return onRecoveryComplete(state);
     default:
       return { state, effects: [] satisfies Effect[] };
   }
