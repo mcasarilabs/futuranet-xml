@@ -181,9 +181,6 @@ function onDist(
     case 'DOCUMENT_REJECTED':
       // Never a blind retry loop (CLAUDE.md §4.7): back off, leave the NSUs alone.
       return enterBackoff({ ...state, lastCStat: event.cStat, lastXMotivo: event.xMotivo }, now);
-    default:
-      // Other classes are handled by later tasks.
-      return { state, effects: [] };
   }
 }
 
@@ -295,6 +292,82 @@ function onRecoveryComplete(state: SyncState): TransitionResult {
   };
 }
 
+function lockRunning(state: SyncState, now: Date): boolean {
+  return state.lockedUntil !== null && state.lockedUntil.getTime() > now.getTime();
+}
+
+type AdminEvent = Extract<
+  SyncEvent,
+  { kind: 'ADMIN_RESUME' | 'ADMIN_RESYNC' | 'ADMIN_ACCEPT_LARGE_GAP' }
+>;
+
+/**
+ * Admin actions (design §8). A running SEFAZ lock is always respected: resuming never sends
+ * anything before locked_until. Invalid source states throw InvalidTransitionError.
+ */
+function onAdmin(state: SyncState, event: AdminEvent, now: Date): TransitionResult {
+  const locked = lockRunning(state, now);
+  switch (event.kind) {
+    case 'ADMIN_RESUME': {
+      const resumable =
+        state.status === 'PAUSED_AUTH' ||
+        // GAP_TOO_LARGE needs an explicit decision: resuming would silently skip the gap.
+        (state.status === 'PAUSED_AUDIT' && state.pauseReason !== 'GAP_TOO_LARGE');
+      if (!resumable) throw new InvalidTransitionError(state.status, event.kind);
+      return {
+        state: {
+          ...state,
+          status: locked
+            ? 'LOCKED_656'
+            : state.recoveryTargetNsu !== null
+              ? 'RECOVERING_GAPS'
+              : 'ACTIVE',
+          lockedUntil: locked ? state.lockedUntil : null,
+          pauseReason: null,
+          backoffAttempts: 0,
+        },
+        effects: [],
+      };
+    }
+    case 'ADMIN_RESYNC': {
+      if (state.status !== 'PAUSED_AUDIT')
+        throw new InvalidTransitionError(state.status, event.kind);
+      return {
+        state: {
+          ...state,
+          status: locked ? 'LOCKED_656' : 'ACTIVE',
+          lockedUntil: locked ? state.lockedUntil : null,
+          localUltNsu: event.ultNsu,
+          recoveryTargetNsu: null,
+          pauseReason: null,
+          distNotBefore: null,
+        },
+        effects: [{ kind: 'DISCARD_PENDING_UP_TO', nsu: event.ultNsu }],
+      };
+    }
+    case 'ADMIN_ACCEPT_LARGE_GAP': {
+      if (
+        state.status !== 'PAUSED_AUDIT' ||
+        state.pauseReason !== 'GAP_TOO_LARGE' ||
+        state.recoveryTargetNsu === null
+      ) {
+        throw new InvalidTransitionError(state.status, event.kind);
+      }
+      return {
+        state: {
+          ...state,
+          status: locked ? 'LOCKED_656' : 'RECOVERING_GAPS',
+          lockedUntil: locked ? state.lockedUntil : null,
+          pauseReason: null,
+        },
+        effects: [
+          { kind: 'ENQUEUE_GAP', fromNsu: state.localUltNsu + 1, toNsu: state.recoveryTargetNsu },
+        ],
+      };
+    }
+  }
+}
+
 /**
  * The per-CNPJ synchronization state machine (design §6.1). Pure: returns a new state and the
  * effects the caller must apply in the same transaction; never touches the input.
@@ -318,7 +391,9 @@ export function transition(
       return onTick(state, now);
     case 'RECOVERY_COMPLETE':
       return onRecoveryComplete(state);
-    default:
-      return { state, effects: [] satisfies Effect[] };
+    case 'ADMIN_RESUME':
+    case 'ADMIN_RESYNC':
+    case 'ADMIN_ACCEPT_LARGE_GAP':
+      return onAdmin(state, event, now);
   }
 }
