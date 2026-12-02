@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import type { Clock } from '../../../shared/clock.js';
 import type { Database } from '../../../shared/db/client.js';
+import { tenantSettings } from '../../../shared/db/tables/tenant-settings.js';
 import type { DocumentIngestedEvent, EventBus } from '../../../shared/events/event-bus.js';
 import type { DocSource } from '../domain/document-types.js';
 import { DocumentRepo } from '../infra/document-repo.js';
+import { ManifestationRepo } from '../infra/manifestation-repo.js';
 import { documentStorageKey, type XmlStorage } from '../infra/xml-storage.js';
 import { classifySchema } from '../sefaz/classify.js';
 import { emptyMetadata, extractMetadata } from '../sefaz/metadata.js';
@@ -43,6 +46,8 @@ export class IngestionService {
    */
   async ingest(tx: Database, ctx: IngestCtx, docs: IngestInputDoc[]): Promise<IngestResult> {
     const repo = new DocumentRepo(tx);
+    const manifestations = new ManifestationRepo(tx);
+    let manualCiencia: boolean | undefined;
     const result: IngestResult = {
       inserted: 0,
       duplicates: 0,
@@ -110,6 +115,31 @@ export class IngestionService {
       }
       result.inserted++;
       result.documentIds.push(id);
+      if (meta.chNFe && docType === 'PROC_NFE') {
+        await repo.linkSuperseded(ctx.tenantId, ctx.companyId, meta.chNFe, id);
+      }
+      if (meta.chNFe && docType === 'RES_NFE') {
+        const [proc] = await repo.findByChNfe(ctx.tenantId, ctx.companyId, meta.chNFe, 'PROC_NFE');
+        if (proc) await repo.setSupersededBy(ctx.tenantId, id, proc.id);
+        if (meta.cSitNfe === 1) {
+          if (manualCiencia === undefined) {
+            const [settings] = await tx
+              .select({ manual: tenantSettings.manualCiencia })
+              .from(tenantSettings)
+              .where(eq(tenantSettings.tenantId, ctx.tenantId));
+            manualCiencia = settings?.manual ?? false;
+          }
+          if (!manualCiencia) {
+            const queued = await manifestations.enqueue(ctx.tenantId, {
+              companyId: ctx.companyId,
+              chNfe: meta.chNFe,
+              documentId: id,
+              now: this.deps.clock.now(),
+            });
+            if (queued) result.cienciaEnqueued++;
+          }
+        }
+      }
       result.events.push({
         type: 'xm.document.ingested',
         tenantId: ctx.tenantId,
