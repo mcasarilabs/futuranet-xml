@@ -144,3 +144,39 @@ describe('extractMetadata PROC_NFE', () => {
     expect(m.cSitNfe).toBeNull();
   });
 });
+
+describe('extractMetadata RES_EVENTO', () => {
+  const xml = loadFixture('doc-res-evento-110111.xml');
+
+  it('extracts the event summary; dhEmi is dhEvento', () => {
+    expect(extractMetadata('RES_EVENTO', xml, FIXTURE_DEST_CNPJ)).toEqual({
+      chNFe: FIXTURE_CH_NFE,
+      cnpjEmit: '11222333000181',
+      cpfEmit: null,
+      emitName: null,
+      emitIe: null,
+      cnpjDest: null,
+      dhEmi: new Date('2026-11-21T12:00:00.000Z'),
+      tpNf: null,
+      vNf: null,
+      cSitNfe: null,
+      nProt: '135260000234567',
+      dhRecbto: new Date('2026-11-21T12:00:05.000Z'),
+      tpEvento: '110111',
+      nSeqEvento: 1,
+      xEvento: 'Cancelamento',
+      nNf: null,
+      serie: null,
+    });
+  });
+
+  it('reads a CPF author', () => {
+    const m = extractMetadata(
+      'RES_EVENTO',
+      xml.replace('<CNPJ>11222333000181</CNPJ>', '<CPF>12345678909</CPF>'),
+      FIXTURE_DEST_CNPJ,
+    );
+    expect(m.cnpjEmit).toBeNull();
+    expect(m.cpfEmit).toBe('12345678909');
+  });
+});

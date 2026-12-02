@@ -127,6 +127,23 @@ function procNfeMetadata(xml: string): DocumentMetadata {
   };
 }
 
+function resEventoMetadata(xml: string): DocumentMetadata {
+  const root = requireRoot(xml, 'resEvento');
+  return {
+    ...emptyMetadata(),
+    chNFe: textOf(root.chNFe),
+    cnpjEmit: textOf(root.CNPJ),
+    cpfEmit: textOf(root.CPF),
+    // Events are indexed by the event date.
+    dhEmi: toDate(textOf(root.dhEvento)),
+    nProt: textOf(root.nProt),
+    dhRecbto: toDate(textOf(root.dhRecbto)),
+    tpEvento: textOf(root.tpEvento),
+    nSeqEvento: toInt(textOf(root.nSeqEvento)),
+    xEvento: textOf(root.xEvento),
+  };
+}
+
 /** Extracts the indexed metadata of a document. Throws when the root does not match `docType`. */
 export function extractMetadata(
   docType: DocType,
@@ -140,6 +157,8 @@ export function extractMetadata(
       return resNfeMetadata(xml, interestedCnpj);
     case 'PROC_NFE':
       return procNfeMetadata(xml);
+    case 'RES_EVENTO':
+      return resEventoMetadata(xml);
     default:
       throw new Error(`metadata extraction not implemented for ${docType}`);
   }
