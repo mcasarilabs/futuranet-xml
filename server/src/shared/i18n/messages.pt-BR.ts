@@ -1,0 +1,70 @@
+/**
+ * Server-side user-facing messages (pt-BR). Keys are English dotted ids (CLAUDE.md §5).
+ * Placeholders use {name}.
+ */
+export const serverMessages = {
+  'errors.validationFailed': 'Dados inválidos. Verifique os campos e tente novamente.',
+  'errors.unauthenticated': 'Sessão expirada ou inválida. Faça login novamente.',
+  'errors.forbidden': 'Você não tem permissão para realizar esta ação.',
+  'errors.notFound': 'Recurso não encontrado.',
+  'errors.conflict': 'A operação conflita com o estado atual do registro.',
+  'errors.internal': 'Erro interno. Tente novamente em instantes.',
+  'errors.companyLocked': 'CNPJ bloqueado pela SEFAZ (consumo indevido) até {until}.',
+  'errors.companyBackoff': 'SEFAZ indisponível para este CNPJ. Nova tentativa a partir de {until}.',
+  'errors.companyPaused': 'Sincronização pausada para este CNPJ. Verifique o painel.',
+  'errors.windowNotOpen': 'Aguardando a janela de 1 hora da SEFAZ até {until}.',
+  'errors.quotaExceeded':
+    'Limite de {limit} consultas por hora atingido ({used}/{limit}). Tente novamente a partir de {retryAt}.',
+  'errors.certificate.unreadable':
+    'Não foi possível abrir o certificado: senha incorreta ou arquivo inválido.',
+  'errors.certificate.noPrivateKey': 'O certificado não contém a chave privada.',
+  'errors.certificate.noHolderId':
+    'O certificado não contém CNPJ ou CPF do titular (padrão ICP-Brasil).',
+  'errors.certificate.expired': 'O certificado está vencido desde {validTo}.',
+  'errors.certificate.missing': 'Nenhum certificado digital vinculado a este CNPJ.',
+  'recovery.discardedByResync': 'Descartado por ressincronização manual',
+  'notification.CERT_EXPIRING_30':
+    'O certificado digital {commonName} vence em 30 dias ({validTo}).',
+  'notification.CERT_EXPIRING_15':
+    'O certificado digital {commonName} vence em 15 dias ({validTo}).',
+  'notification.CERT_EXPIRING_7': 'O certificado digital {commonName} vence em 7 dias ({validTo}).',
+  'notification.CERT_EXPIRED':
+    'O certificado digital {commonName} venceu em {validTo}. A sincronização ficará parada até a troca do certificado.',
+  'notification.SYNC_PAUSED_AUTH':
+    'Sincronização pausada: a SEFAZ recusou o certificado digital (cStat {cStat}). Verifique o certificado e clique em "Retomar".',
+  'notification.SYNC_AUDIT_589':
+    'Sincronização pausada: a SEFAZ informou NSU maior que o último disponível (cStat 589). Revise e use "Ressincronizar".',
+  'notification.SYNC_REQUEST_INVALID':
+    'Sincronização pausada: a SEFAZ rejeitou a requisição como inválida (cStat {cStat}). Acione o suporte antes de clicar em "Retomar".',
+  'notification.SYNC_GAP_TOO_LARGE':
+    'Sincronização pausada: lacuna de {count} NSUs ({fromNsu} a {toNsu}) excede o limite de recuperação automática. Escolha "Aceitar lacuna" ou "Ressincronizar".',
+  'notification.SEFAZ_UNAVAILABLE':
+    'SEFAZ indisponível após 3 tentativas seguidas. O sistema continuará tentando automaticamente.',
+} as const satisfies Record<string, string>;
+
+export type MessageKey = keyof typeof serverMessages;
+
+/** Renders a catalog message; throws when a {placeholder} has no param. */
+export function msg(key: MessageKey, params: Record<string, string | number> = {}): string {
+  return serverMessages[key].replace(/\{(\w+)\}/g, (_match, name: string) => {
+    const value = params[name];
+    if (value === undefined) throw new Error(`missing message param "${name}" for ${key}`);
+    return String(value);
+  });
+}
+
+/** `dd/MM/yyyy HH:mm` in America/Sao_Paulo. */
+export function formatDateTimePt(date: Date): string {
+  const parts = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`;
+}
