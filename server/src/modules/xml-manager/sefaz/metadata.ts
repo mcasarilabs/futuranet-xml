@@ -90,6 +90,43 @@ function resNfeMetadata(xml: string, interestedCnpj: string): DocumentMetadata {
   };
 }
 
+const AUTHORIZED_CSTATS = new Set(['100', '150']);
+const DENIED_CSTATS = new Set(['110', '205', '301', '302', '303']);
+
+function procNfeMetadata(xml: string): DocumentMetadata {
+  const root = requireRoot(xml, 'nfeProc');
+  const inf = asRecord(asRecord(root.NFe)?.infNFe);
+  if (!inf) throw new SefazResponseFormatError('infNFe not found in nfeProc');
+  const prot = asRecord(asRecord(root.protNFe)?.infProt);
+  const emit = asRecord(inf.emit);
+  const ide = asRecord(inf.ide);
+  const idAttr = textOf(inf['@_Id']);
+
+  const protCStat = textOf(prot?.cStat);
+  let cSitNfe: number | null = null;
+  if (protCStat && AUTHORIZED_CSTATS.has(protCStat)) cSitNfe = 1;
+  else if (protCStat && DENIED_CSTATS.has(protCStat)) cSitNfe = 2;
+
+  return {
+    ...emptyMetadata(),
+    chNFe: textOf(prot?.chNFe) ?? (idAttr ? idAttr.replace(/^NFe/, '') : null),
+    cnpjEmit: textOf(emit?.CNPJ),
+    cpfEmit: textOf(emit?.CPF),
+    emitName: textOf(emit?.xNome),
+    emitIe: textOf(emit?.IE),
+    // The recipient comes from the document itself, not from the interested party.
+    cnpjDest: textOf(asRecord(inf.dest)?.CNPJ),
+    dhEmi: toDate(textOf(ide?.dhEmi)),
+    tpNf: toInt(textOf(ide?.tpNF)),
+    vNf: textOf(asRecord(asRecord(inf.total)?.ICMSTot)?.vNF),
+    cSitNfe,
+    nProt: textOf(prot?.nProt),
+    dhRecbto: toDate(textOf(prot?.dhRecbto)),
+    nNf: textOf(ide?.nNF),
+    serie: textOf(ide?.serie),
+  };
+}
+
 /** Extracts the indexed metadata of a document. Throws when the root does not match `docType`. */
 export function extractMetadata(
   docType: DocType,
@@ -101,6 +138,8 @@ export function extractMetadata(
       return emptyMetadata();
     case 'RES_NFE':
       return resNfeMetadata(xml, interestedCnpj);
+    case 'PROC_NFE':
+      return procNfeMetadata(xml);
     default:
       throw new Error(`metadata extraction not implemented for ${docType}`);
   }

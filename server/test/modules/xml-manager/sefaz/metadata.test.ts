@@ -84,3 +84,63 @@ describe('extractMetadata UNKNOWN', () => {
     expect(Object.values(m).every((v) => v === null)).toBe(true);
   });
 });
+
+describe('extractMetadata PROC_NFE', () => {
+  const xml = loadFixture('doc-proc-nfe.xml');
+
+  it('extracts ide/emit/dest/total/protNFe; cnpjDest comes from the XML', () => {
+    expect(extractMetadata('PROC_NFE', xml, OTHER_CNPJ)).toEqual({
+      chNFe: FIXTURE_CH_NFE,
+      cnpjEmit: '11222333000181',
+      cpfEmit: null,
+      emitName: 'FORNECEDOR EXEMPLO LTDA',
+      emitIe: '123456789110',
+      cnpjDest: FIXTURE_DEST_CNPJ,
+      dhEmi: new Date('2026-11-20T13:15:30.000Z'),
+      tpNf: 1,
+      vNf: '1234.56',
+      cSitNfe: 1,
+      nProt: '135260000123456',
+      dhRecbto: new Date('2026-11-20T13:16:02.000Z'),
+      tpEvento: null,
+      nSeqEvento: null,
+      xEvento: null,
+      nNf: '482910',
+      serie: '1',
+    });
+  });
+
+  it('returns cnpjDest null when the recipient is a CPF', () => {
+    const m = extractMetadata(
+      'PROC_NFE',
+      xml.replace(/<dest>\s*<CNPJ>12345678000195<\/CNPJ>/, '<dest><CPF>12345678909</CPF>'),
+      FIXTURE_DEST_CNPJ,
+    );
+    expect(m.cnpjDest).toBeNull();
+  });
+
+  it.each([
+    ['150', 1],
+    ['110', 2],
+    ['302', 2],
+    ['204', null],
+  ])('maps protNFe cStat %s to cSitNfe %s', (cStat, expected) => {
+    const m = extractMetadata(
+      'PROC_NFE',
+      xml.replace('<cStat>100</cStat>', `<cStat>${cStat}</cStat>`),
+      FIXTURE_DEST_CNPJ,
+    );
+    expect(m.cSitNfe).toBe(expected);
+  });
+
+  it('falls back to infNFe Id for chNFe when protNFe is missing', () => {
+    const m = extractMetadata(
+      'PROC_NFE',
+      xml.replace(/<protNFe[\s\S]*<\/protNFe>/, ''),
+      FIXTURE_DEST_CNPJ,
+    );
+    expect(m.chNFe).toBe(FIXTURE_CH_NFE);
+    expect(m.nProt).toBeNull();
+    expect(m.cSitNfe).toBeNull();
+  });
+});
