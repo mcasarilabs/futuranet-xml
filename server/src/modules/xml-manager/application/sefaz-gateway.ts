@@ -4,6 +4,7 @@ import type { Database } from '../../../shared/db/client.js';
 import { AppError } from '../../../shared/http/errors.js';
 import { formatDateTimePt, msg } from '../../../shared/i18n/messages.pt-BR.js';
 import type { QueryType, RequestOrigin } from '../domain/document-types.js';
+import { decideQuota } from '../domain/quota.js';
 import type { SyncStatus } from '../domain/sync-state.js';
 import { SefazRequestRepo } from '../infra/sefaz-request-repo.js';
 import { type SyncStateRecord, SyncStateRepo } from '../infra/sync-state-repo.js';
@@ -123,9 +124,11 @@ export class SefazGateway {
       async (tx): Promise<{ rejection: DispatchRejection } | { requestId: string }> => {
         const state = await new SyncStateRepo(tx).getForUpdate(input.tenantId, input.companyId);
         const now = clock.now();
-        const rejection = this.checkReservation(state, input, now);
+        const requests = new SefazRequestRepo(tx);
+        const rejection =
+          this.checkReservation(state, input, now) ?? (await this.checkQuota(requests, input, now));
         if (rejection) return { rejection };
-        const requestId = await new SefazRequestRepo(tx).insertInFlight(input.tenantId, {
+        const requestId = await requests.insertInFlight(input.tenantId, {
           companyId: input.companyId,
           service: input.service === 'DIST' ? 'DIST_DFE' : 'RECEPCAO_EVENTO',
           queryType: input.queryType,
@@ -140,19 +143,81 @@ export class SefazGateway {
     if ('rejection' in reservation) return { ok: false, rejection: reservation.rejection };
 
     // Outside the transaction: the reservation is already committed.
-    const response = await transport.post({
-      url: sefazUrl(config, input.service, context.environment),
-      soapAction: input.service === 'DIST' ? DIST_SOAP_ACTION : EVENT_SOAP_ACTION,
-      body: input.body,
-      certificate: {
-        pfx: credentials.pfx,
-        passphrase: credentials.passphrase,
-        fingerprint: credentials.fingerprint,
-      },
-      timeoutMs: 60_000,
-    });
-    await new SefazRequestRepo(db).setLatency(reservation.requestId, response.latencyMs);
+    const requests = new SefazRequestRepo(db);
+    let response: SefazHttpResponse;
+    try {
+      response = await transport.post({
+        url: sefazUrl(config, input.service, context.environment),
+        soapAction: input.service === 'DIST' ? DIST_SOAP_ACTION : EVENT_SOAP_ACTION,
+        body: input.body,
+        certificate: {
+          pfx: credentials.pfx,
+          passphrase: credentials.passphrase,
+          fingerprint: credentials.fingerprint,
+        },
+        timeoutMs: 60_000,
+      });
+    } catch (error) {
+      // SEFAZ may or may not have processed it: the row stays in the quota ledger.
+      const message = error instanceof Error ? error.message : String(error);
+      await requests.finish(reservation.requestId, {
+        status: 'TRANSPORT_ERROR',
+        finishedAt: clock.now(),
+        errorMessage: message,
+      });
+      return { ok: true, requestId: reservation.requestId, transportError: message };
+    }
+    await requests.setLatency(reservation.requestId, response.latencyMs);
     return { ok: true, requestId: reservation.requestId, response };
+  }
+
+  /** Completes the request row once the caller has interpreted the response. */
+  async recordResult(
+    requestId: string,
+    r: {
+      cStat: string | null;
+      xMotivo: string | null;
+      ultNsu: number | null;
+      maxNsu: number | null;
+      docCount: number | null;
+      error?: string;
+    },
+  ): Promise<void> {
+    await new SefazRequestRepo(this.deps.db).finish(requestId, {
+      status: r.error ? 'TRANSPORT_ERROR' : 'COMPLETED',
+      finishedAt: this.deps.clock.now(),
+      cStat: r.cStat,
+      xMotivo: r.xMotivo,
+      ultNsu: r.ultNsu,
+      maxNsu: r.maxNsu,
+      docCount: r.docCount,
+      errorMessage: r.error ?? null,
+    });
+  }
+
+  /** Rule 4: consNSU + consChNFe share a rolling-hour quota (recovery gets a smaller share). */
+  private async checkQuota(
+    requests: SefazRequestRepo,
+    input: DispatchInput,
+    now: Date,
+  ): Promise<DispatchRejection | null> {
+    if (input.queryType !== 'CONS_NSU' && input.queryType !== 'CONS_CH_NFE') return null;
+    const { config } = this.deps;
+    const limit =
+      input.origin === 'RECOVERY' ? config.recoveryQuotaPerHour : config.pointQuotaPerHour;
+    const starts = await requests.listPointQueryStarts(
+      input.tenantId,
+      input.companyId,
+      new Date(now.getTime() - 3_600_000),
+    );
+    const decision = decideQuota(starts, limit, now);
+    if (decision.allowed || decision.retryAt === null) return null;
+    return {
+      reason: 'QUOTA_EXCEEDED',
+      used: decision.used,
+      limit: decision.limit,
+      retryAt: decision.retryAt,
+    };
   }
 
   private checkReservation(
