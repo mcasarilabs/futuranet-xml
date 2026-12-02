@@ -47,6 +47,34 @@ export function enterBackoff(state: SyncState, now: Date): TransitionResult {
   };
 }
 
+/** Certificate/authentication rejection: pause until an admin fixes the certificate and resumes. */
+export function pauseAuth(state: SyncState, cStat: string, xMotivo: string): TransitionResult {
+  return {
+    state: {
+      ...state,
+      status: 'PAUSED_AUTH',
+      pauseReason: `CERT_ERROR_${cStat}`,
+      lastCStat: cStat,
+      lastXMotivo: xMotivo,
+    },
+    effects: [{ kind: 'NOTIFY', notification: 'SYNC_PAUSED_AUTH', params: { cStat } }],
+  };
+}
+
+/** SEFAZ rejected our request as malformed (our bug): pause for audit, never retry automatically. */
+export function pauseInvalid(state: SyncState, cStat: string, xMotivo: string): TransitionResult {
+  return {
+    state: {
+      ...state,
+      status: 'PAUSED_AUDIT',
+      pauseReason: `REQUEST_INVALID_${cStat}`,
+      lastCStat: cStat,
+      lastXMotivo: xMotivo,
+    },
+    effects: [{ kind: 'NOTIFY', notification: 'SYNC_REQUEST_INVALID', params: { cStat } }],
+  };
+}
+
 type DistEvent = Extract<SyncEvent, { kind: 'DIST_RESPONSE' }>;
 
 function onDist(
@@ -129,6 +157,25 @@ function onDist(
         ],
       };
     }
+    case 'NSU_AHEAD':
+      // 589: our NSU is ahead of the Ambiente Nacional. Local NSU stays; an admin must review.
+      return {
+        state: {
+          ...state,
+          status: 'PAUSED_AUDIT',
+          pauseReason: 'AUDIT_589',
+          maxNsu: event.maxNsu ?? state.maxNsu,
+          lastCStat: event.cStat,
+          lastXMotivo: event.xMotivo,
+        },
+        effects: [
+          { kind: 'NOTIFY', notification: 'SYNC_AUDIT_589', params: { cStat: event.cStat } },
+        ],
+      };
+    case 'AUTH_ERROR':
+      return pauseAuth(state, event.cStat, event.xMotivo);
+    case 'REQUEST_INVALID':
+      return pauseInvalid(state, event.cStat, event.xMotivo);
     case 'SERVICE_UNAVAILABLE':
     case 'UNKNOWN':
     case 'DOCUMENT_REJECTED':
