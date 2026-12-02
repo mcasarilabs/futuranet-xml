@@ -1,7 +1,11 @@
 import { sql } from 'drizzle-orm';
+import pino from 'pino';
 import { testDatabaseUrl } from '../../src/shared/config/database-urls.js';
 import { type Database, type DbHandle, createDb } from '../../src/shared/db/client.js';
-import { TEST_ENCRYPTION_KEY_B64 } from './config.js';
+import { EventBus } from '../../src/shared/events/event-bus.js';
+import type { ModuleDeps } from '../../src/shared/module.js';
+import { FakeClock } from './fake-clock.js';
+import { TEST_ENCRYPTION_KEY_B64, testConfig } from './config.js';
 
 export { testConfig } from './config.js';
 
@@ -31,4 +35,16 @@ export async function resetDb(): Promise<void> {
   if (names.length === 0) return;
   const list = names.map((name) => `"${name.replace(/"/g, '""')}"`).join(', ');
   await db.execute(sql.raw(`TRUNCATE ${list} RESTART IDENTITY CASCADE`));
+}
+
+/** Module dependencies for tests: test DB, test config, FakeClock, fresh EventBus, silent logger. */
+export function testDeps(overrides: Partial<ModuleDeps> = {}): ModuleDeps {
+  return {
+    db: testDb(),
+    config: testConfig(),
+    clock: new FakeClock(),
+    eventBus: new EventBus(),
+    logger: pino({ level: 'silent' }),
+    ...overrides,
+  };
 }
