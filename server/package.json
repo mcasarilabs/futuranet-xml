@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/shared/db/migrate.ts",
-    "db:migrate:test": "tsx src/shared/db/migrate.ts --test"
+    "db:migrate:test": "tsx src/shared/db/migrate.ts --test",
+    "generate:test-cert": "tsx scripts/generate-test-certificate.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
