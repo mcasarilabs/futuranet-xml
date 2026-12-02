@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   type CienciaEventInput,
+  MAX_EVENTS_PER_LOT,
   buildCienciaEvento,
+  buildEnvEvento,
   formatDhEvento,
 } from '../../../../src/modules/xml-manager/sefaz/event-request.js';
 import { FIXTURE_CH_NFE, FIXTURE_DEST_CNPJ } from '../../../support/fixtures.js';
@@ -55,5 +57,46 @@ describe('buildCienciaEvento', () => {
     ['tpAmb 3', { ...INPUT, tpAmb: 3 as 1 }],
   ])('rejects %s with RangeError', (_label, input) => {
     expect(() => buildCienciaEvento(input)).toThrow(RangeError);
+  });
+});
+
+describe('buildEnvEvento', () => {
+  const ev = (n: number) => `<evento versao="1.00">E${n}</evento>`;
+
+  it('wraps signed eventos in envEvento versao 1.00 with idLote', () => {
+    expect(buildEnvEvento('000000000000001', [ev(1), ev(2)])).toBe(
+      '<envEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00">' +
+        '<idLote>000000000000001</idLote>' +
+        '<evento versao="1.00">E1</evento><evento versao="1.00">E2</evento>' +
+        '</envEvento>',
+    );
+  });
+
+  it('accepts exactly 20 events', () => {
+    expect(MAX_EVENTS_PER_LOT).toBe(20);
+    const xml = buildEnvEvento(
+      '000000000000002',
+      Array.from({ length: 20 }, (_, i) => ev(i)),
+    );
+    expect(xml.match(/<evento /g)).toHaveLength(20);
+  });
+
+  it.each([0, 21])('rejects a lot with %d events', (count) => {
+    expect(() =>
+      buildEnvEvento(
+        '000000000000003',
+        Array.from({ length: count }, (_, i) => ev(i)),
+      ),
+    ).toThrow(RangeError);
+  });
+
+  it.each(['1', '0000000000000001', 'abcdefghijklmno'])('rejects idLote %j', (idLote) => {
+    expect(() => buildEnvEvento(idLote, [ev(1)])).toThrow(RangeError);
+  });
+
+  it('rejects an evento carrying an XML declaration', () => {
+    expect(() => buildEnvEvento('000000000000004', [`<?xml version="1.0"?>${ev(1)}`])).toThrow(
+      RangeError,
+    );
   });
 });

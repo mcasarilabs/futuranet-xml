@@ -71,3 +71,24 @@ export function buildCienciaEvento(input: CienciaEventInput): string {
   inf.ele('detEvento', { versao: '1.00' }).ele('descEvento').txt('Ciencia da Operacao');
   return inf.doc().end({ headless: true });
 }
+
+/** SEFAZ accepts at most 20 events per lot. */
+export const MAX_EVENTS_PER_LOT = 20;
+
+/**
+ * Wraps already SIGNED eventos in an envEvento lot. Plain string concatenation on purpose:
+ * the signed eventos must be inserted byte-for-byte (re-serializing would break the signature).
+ */
+export function buildEnvEvento(idLote: string, signedEventos: string[]): string {
+  if (!/^\d{15}$/.test(idLote)) throw new RangeError('idLote must be exactly 15 digits');
+  if (signedEventos.length < 1 || signedEventos.length > MAX_EVENTS_PER_LOT) {
+    throw new RangeError(`a lot must carry 1 to ${MAX_EVENTS_PER_LOT} events`);
+  }
+  if (signedEventos.some((evento) => evento.trim().startsWith('<?xml'))) {
+    throw new RangeError('eventos must not carry an XML declaration');
+  }
+  return (
+    `<envEvento xmlns="${NFE_NAMESPACE}" versao="1.00"><idLote>${idLote}</idLote>` +
+    `${signedEventos.join('')}</envEvento>`
+  );
+}
