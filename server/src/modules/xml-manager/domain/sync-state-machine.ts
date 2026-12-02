@@ -1,4 +1,5 @@
 import { classifyDistCStat } from './cstat.js';
+import { planGap } from './gap.js';
 import type {
   Effect,
   SyncConfig,
@@ -65,6 +66,45 @@ function onDist(
           distNotBefore: addMinutes(now, config.windowMinutes),
         },
         effects: [],
+      };
+    }
+    case 'IMPROPER_CONSUMPTION': {
+      // Rule 3: block ALL requests for lockMinutes. The ultNSU of a 656 is only SEFAZ's pointer:
+      // local NSU never moves here; the missing range is recovered through the queue.
+      const locked: SyncState = {
+        ...common,
+        localUltNsu: state.localUltNsu,
+        lockedUntil: addMinutes(now, config.lockMinutes),
+      };
+      const plan = planGap(state.localUltNsu, event.ultNsu, config.maxGapEnqueue);
+      if (plan.kind === 'NONE') {
+        return { state: { ...locked, status: 'LOCKED_656' }, effects: [] };
+      }
+      const recoveryTargetNsu = Math.max(state.recoveryTargetNsu ?? 0, plan.toNsu);
+      if (plan.kind === 'ENQUEUE') {
+        return {
+          state: { ...locked, status: 'LOCKED_656', recoveryTargetNsu },
+          effects: [{ kind: 'ENQUEUE_GAP', fromNsu: plan.fromNsu, toNsu: plan.toNsu }],
+        };
+      }
+      return {
+        state: {
+          ...locked,
+          status: 'PAUSED_AUDIT',
+          pauseReason: 'GAP_TOO_LARGE',
+          recoveryTargetNsu,
+        },
+        effects: [
+          {
+            kind: 'NOTIFY',
+            notification: 'SYNC_GAP_TOO_LARGE',
+            params: {
+              fromNsu: plan.fromNsu,
+              toNsu: plan.toNsu,
+              count: plan.toNsu - plan.fromNsu + 1,
+            },
+          },
+        ],
       };
     }
     default:
