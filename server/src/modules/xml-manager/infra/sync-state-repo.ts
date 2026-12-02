@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { companies } from '../../../shared/companies/tables.js';
 import type { Database } from '../../../shared/db/client.js';
 import { AppError } from '../../../shared/http/errors.js';
@@ -111,5 +111,48 @@ export class SyncStateRepo {
       .from(companies)
       .where(eq(companies.id, companyId));
     return row ? { ...row, uf: row.uf as Uf } : null;
+  }
+
+  /**
+   * Cross-tenant: call only from jobs/ (CLAUDE.md §2.6). Brings xm_sync_state in line with
+   * `companies`: creates missing rows (seeded from initial_ult_nsu), disables deactivated
+   * companies (remembering the previous status in resume_status and clearing the lease),
+   * re-activates them to that status, and copies a changed initial_ult_nsu into local_ult_nsu
+   * only while no SEFAZ request has ever been sent for the company.
+   */
+  async ensureForAllCompanies(
+    now: Date,
+  ): Promise<{ created: number; disabled: number; reactivated: number; seeded: number }> {
+    const at = sql`${now.toISOString()}::timestamptz`;
+    return this.db.transaction(async (tx) => {
+      const created = await tx.execute(sql`
+        INSERT INTO xm_sync_state (company_id, tenant_id, status, local_ult_nsu, backoff_attempts, created_at)
+        SELECT c.id, c.tenant_id, CASE WHEN c.active THEN 'ACTIVE' ELSE 'DISABLED' END, c.initial_ult_nsu, 0, ${at}
+        FROM companies c
+        ON CONFLICT (company_id) DO NOTHING`);
+      const disabled = await tx.execute(sql`
+        UPDATE xm_sync_state s
+        SET resume_status = CASE WHEN s.status = 'BACKOFF' THEN s.resume_status ELSE s.status END,
+            status = 'DISABLED', lease_owner = NULL, lease_until = NULL, updated_at = ${at}
+        FROM companies c
+        WHERE c.id = s.company_id AND NOT c.active AND s.status <> 'DISABLED'`);
+      const reactivated = await tx.execute(sql`
+        UPDATE xm_sync_state s
+        SET status = COALESCE(s.resume_status, 'ACTIVE'), resume_status = NULL, updated_at = ${at}
+        FROM companies c
+        WHERE c.id = s.company_id AND c.active AND s.status = 'DISABLED'`);
+      const seeded = await tx.execute(sql`
+        UPDATE xm_sync_state s
+        SET local_ult_nsu = c.initial_ult_nsu, updated_at = ${at}
+        FROM companies c
+        WHERE c.id = s.company_id AND s.local_ult_nsu <> c.initial_ult_nsu
+          AND NOT EXISTS (SELECT 1 FROM xm_sefaz_requests r WHERE r.company_id = s.company_id)`);
+      return {
+        created: created.rowCount ?? 0,
+        disabled: disabled.rowCount ?? 0,
+        reactivated: reactivated.rowCount ?? 0,
+        seeded: seeded.rowCount ?? 0,
+      };
+    });
   }
 }
