@@ -74,3 +74,39 @@ export function buildRetDistDFeInt(opts: RetDistOpts): string {
   }
   return xml + '</retDistDFeInt>';
 }
+
+/** What SEFAZ returns on the wire: a SOAP 1.2 envelope around the bare result element. */
+export function soapResponse(innerXml: string, service: 'DIST' | 'EVENT'): string {
+  const head =
+    '<?xml version="1.0" encoding="utf-8"?>' +
+    '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" ' +
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">' +
+    '<soap:Body>';
+  const tail = '</soap:Body></soap:Envelope>';
+  const inner = innerXml.trim();
+  if (service === 'DIST') {
+    return (
+      head +
+      '<nfeDistDFeInteresseResponse xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe">' +
+      `<nfeDistDFeInteresseResult>${inner}</nfeDistDFeInteresseResult>` +
+      '</nfeDistDFeInteresseResponse>' +
+      tail
+    );
+  }
+  return (
+    head +
+    '<nfeRecepcaoEventoNFResult xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4">' +
+    `${inner}</nfeRecepcaoEventoNFResult>` +
+    tail
+  );
+}
+
+/** SOAP-wrapped buildRetDistDFeInt: use this in every transport script (gateway callers unwrap it). */
+export function distSoapBody(opts: RetDistOpts): string {
+  return soapResponse(buildRetDistDFeInt(opts), 'DIST');
+}
+
+/** The SOAP body SEFAZ would return for a stored inner-XML fixture such as ret-dist-656.xml. */
+export function sefazResponseFixture(name: string, service: 'DIST' | 'EVENT' = 'DIST'): string {
+  return soapResponse(loadFixture(name).trim(), service);
+}
