@@ -1,0 +1,11 @@
+<resEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.01">
+  <cOrgao>35</cOrgao>
+  <CNPJ>11222333000181</CNPJ>
+  <chNFe>35261111222333000181550010004829101123456781</chNFe>
+  <dhEvento>2026-11-21T09:00:00-03:00</dhEvento>
+  <tpEvento>110111</tpEvento>
+  <nSeqEvento>1</nSeqEvento>
+  <xEvento>Cancelamento</xEvento>
+  <dhRecbto>2026-11-21T09:00:05-03:00</dhRecbto>
+  <nProt>135260000234567</nProt>
+</resEvento>

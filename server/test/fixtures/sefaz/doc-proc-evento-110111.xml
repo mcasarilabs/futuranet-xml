@@ -1,0 +1,51 @@
+<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00">
+  <evento versao="1.00">
+    <infEvento Id="ID1101113526111122233300018155001000482910112345678101">
+      <cOrgao>35</cOrgao>
+      <tpAmb>1</tpAmb>
+      <CNPJ>11222333000181</CNPJ>
+      <chNFe>35261111222333000181550010004829101123456781</chNFe>
+      <dhEvento>2026-11-21T09:00:00-03:00</dhEvento>
+      <tpEvento>110111</tpEvento>
+      <nSeqEvento>1</nSeqEvento>
+      <verEvento>1.00</verEvento>
+      <detEvento versao="1.00">
+        <descEvento>Cancelamento</descEvento>
+        <nProt>135260000123456</nProt>
+        <xJust>Erro na emissao da nota fiscal</xJust>
+      </detEvento>
+    </infEvento>
+    <Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+      <SignedInfo>
+        <CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+        <SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+        <Reference URI="#ID1101113526111122233300018155001000482910112345678101">
+          <Transforms>
+            <Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>
+            <Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+          </Transforms>
+          <DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+          <DigestValue>kD2pV8nC0aK3sQ7ZfJ1mY4xR9bT=</DigestValue>
+        </Reference>
+      </SignedInfo>
+      <SignatureValue>RklYVFVSRS1TSUdOQVRVUkUtTk9ULVZFUklGSUVE</SignatureValue>
+      <KeyInfo><X509Data><X509Certificate>RklYVFVSRS1DRVJUSUZJQ0FURQ==</X509Certificate></X509Data></KeyInfo>
+    </Signature>
+  </evento>
+  <retEvento versao="1.00">
+    <infEvento>
+      <tpAmb>1</tpAmb>
+      <verAplic>SP_EVENTOS_PL_100</verAplic>
+      <cOrgao>35</cOrgao>
+      <cStat>135</cStat>
+      <xMotivo>Evento registrado e vinculado a NF-e</xMotivo>
+      <chNFe>35261111222333000181550010004829101123456781</chNFe>
+      <tpEvento>110111</tpEvento>
+      <xEvento>Cancelamento registrado</xEvento>
+      <nSeqEvento>1</nSeqEvento>
+      <CNPJDest>12345678000195</CNPJDest>
+      <dhRegEvento>2026-11-21T09:00:05-03:00</dhRegEvento>
+      <nProt>135260000234567</nProt>
+    </infEvento>
+  </retEvento>
+</procEventoNFe>
