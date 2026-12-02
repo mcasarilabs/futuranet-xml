@@ -1,3 +1,4 @@
+import { backoffDelayMs } from './backoff.js';
 import { classifyDistCStat } from './cstat.js';
 import { planGap } from './gap.js';
 import type {
@@ -23,6 +24,27 @@ export class InvalidTransitionError extends Error {
 
 function addMinutes(base: Date, minutes: number): Date {
   return new Date(base.getTime() + minutes * 60_000);
+}
+
+/**
+ * Failure backoff: min(5 min · 2^attempts, 60 min). Remembers the status to resume once the
+ * backoff expires; a SEFAZ_UNAVAILABLE notification is raised at exactly 3 attempts.
+ */
+export function enterBackoff(state: SyncState, now: Date): TransitionResult {
+  const attempts = state.backoffAttempts + 1;
+  return {
+    state: {
+      ...state,
+      status: 'BACKOFF',
+      backoffAttempts: attempts,
+      backoffUntil: new Date(now.getTime() + backoffDelayMs(state.backoffAttempts)),
+      resumeStatus: state.status === 'BACKOFF' ? state.resumeStatus : state.status,
+    },
+    effects:
+      attempts === 3
+        ? [{ kind: 'NOTIFY', notification: 'SEFAZ_UNAVAILABLE' } satisfies Effect]
+        : [],
+  };
 }
 
 type DistEvent = Extract<SyncEvent, { kind: 'DIST_RESPONSE' }>;
@@ -107,6 +129,11 @@ function onDist(
         ],
       };
     }
+    case 'SERVICE_UNAVAILABLE':
+    case 'UNKNOWN':
+    case 'DOCUMENT_REJECTED':
+      // Never a blind retry loop (CLAUDE.md §4.7): back off, leave the NSUs alone.
+      return enterBackoff({ ...state, lastCStat: event.cStat, lastXMotivo: event.xMotivo }, now);
     default:
       // Other classes are handled by later tasks.
       return { state, effects: [] };
@@ -126,6 +153,8 @@ export function transition(
   switch (event.kind) {
     case 'DIST_RESPONSE':
       return onDist(state, event, now, config);
+    case 'TRANSPORT_ERROR':
+      return enterBackoff(state, now);
     default:
       return { state, effects: [] satisfies Effect[] };
   }
