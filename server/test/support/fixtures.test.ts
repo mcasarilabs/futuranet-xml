@@ -76,3 +76,45 @@ describe('buildRetDistDFeInt', () => {
     expect(xml).toContain('<dhResp>2026-11-28T10:00:00-03:00</dhResp>');
   });
 });
+
+const DIST_RESPONSES: Array<[string, string]> = [
+  ['ret-dist-138-batch.xml', '138'],
+  ['ret-dist-137.xml', '137'],
+  ['ret-dist-656.xml', '656'],
+  ['ret-dist-108.xml', '108'],
+  ['ret-dist-589.xml', '589'],
+  ['ret-dist-593.xml', '593'],
+  ['ret-cons-nsu-138.xml', '138'],
+  ['ret-cons-nsu-137.xml', '137'],
+];
+
+describe('distribution response fixtures', () => {
+  it.each(DIST_RESPONSES)('%s is well-formed after token expansion', (name) => {
+    expect(XMLValidator.validate(loadFixture(name))).toBe(true);
+  });
+
+  it.each(DIST_RESPONSES)('%s carries cStat %s', (name, cStat) => {
+    expect(loadFixture(name)).toContain(`<cStat>${cStat}</cStat>`);
+  });
+
+  it('ret-dist-138-batch.xml has 4 docZips, exactly one without NSU, ultNSU 4 < maxNSU 9', () => {
+    const xml = loadFixture('ret-dist-138-batch.xml');
+    expect(xml.match(/<docZip /g)).toHaveLength(4);
+    expect(xml.match(/ NSU="/g)).toHaveLength(3);
+    expect(xml).toContain('<ultNSU>000000000000004</ultNSU>');
+    expect(xml).toContain('<maxNSU>000000000000009</maxNSU>');
+    expect(xml).not.toContain('{{');
+  });
+
+  it('expands {{gzip:...}} into base64 that gunzips to the inner fixture', () => {
+    const xml = loadFixture('ret-dist-138-batch.xml');
+    const firstDocZip = /<docZip [^>]*>([^<]+)<\/docZip>/.exec(xml)?.[1] ?? '';
+    expect(gunzipSync(Buffer.from(firstDocZip, 'base64')).toString('utf8')).toBe(
+      loadFixture('doc-res-nfe.xml'),
+    );
+  });
+
+  it('ret-dist-656.xml returns ultNSU 000000000000010', () => {
+    expect(loadFixture('ret-dist-656.xml')).toContain('<ultNSU>000000000000010</ultNSU>');
+  });
+});

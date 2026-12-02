@@ -13,9 +13,15 @@ export function gzipBase64(xml: string): string {
   return gzipSync(Buffer.from(xml, 'utf8')).toString('base64');
 }
 
-/** Reads server/test/fixtures/sefaz/<name> as UTF-8; throws when it does not exist. */
+/**
+ * Reads server/test/fixtures/sefaz/<name> as UTF-8; throws when it does not exist.
+ * Tokens `{{gzip:<other fixture>}}` are expanded (one level) into gzip+base64 of that fixture.
+ */
 export function loadFixture(name: string): string {
-  return readFileSync(new URL(name, FIXTURE_DIR), 'utf8');
+  const content = readFileSync(new URL(name, FIXTURE_DIR), 'utf8');
+  return content.replace(/\{\{gzip:([\w.-]+)\}\}/g, (_match, file: string) =>
+    gzipBase64(loadFixture(file)),
+  );
 }
 
 export interface DocZipSpec {

@@ -1,0 +1,12 @@
+<retDistDFeInt xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.01">
+  <tpAmb>1</tpAmb>
+  <verAplic>1.7.6</verAplic>
+  <cStat>138</cStat>
+  <xMotivo>Documento(s) localizado(s)</xMotivo>
+  <dhResp>2026-11-27T10:10:00-03:00</dhResp>
+  <ultNSU>000000000000005</ultNSU>
+  <maxNSU>000000000000010</maxNSU>
+  <loteDistDFeInt>
+    <docZip NSU="000000000000005" schema="procNFe_v4.00.xsd">{{gzip:doc-proc-nfe.xml}}</docZip>
+  </loteDistDFeInt>
+</retDistDFeInt>

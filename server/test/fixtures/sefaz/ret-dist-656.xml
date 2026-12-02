@@ -1,0 +1,9 @@
+<retDistDFeInt xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.01">
+  <tpAmb>1</tpAmb>
+  <verAplic>1.7.6</verAplic>
+  <cStat>656</cStat>
+  <xMotivo>Rejeicao: Consumo Indevido (Deve ser utilizado o ultNSU nas solicitacoes subsequentes. Tente apos 1 hora)</xMotivo>
+  <dhResp>2026-11-27T09:00:00-03:00</dhResp>
+  <ultNSU>000000000000010</ultNSU>
+  <maxNSU>000000000000010</maxNSU>
+</retDistDFeInt>
