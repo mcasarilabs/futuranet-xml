@@ -180,3 +180,38 @@ describe('extractMetadata RES_EVENTO', () => {
     expect(m.cpfEmit).toBe('12345678909');
   });
 });
+
+describe('extractMetadata PROC_EVENTO', () => {
+  const xml = loadFixture('doc-proc-evento-110111.xml');
+
+  it('uses retEvento for protocol, registration date, xEvento and CNPJDest', () => {
+    expect(extractMetadata('PROC_EVENTO', xml, OTHER_CNPJ)).toEqual({
+      chNFe: FIXTURE_CH_NFE,
+      cnpjEmit: '11222333000181',
+      cpfEmit: null,
+      emitName: null,
+      emitIe: null,
+      cnpjDest: FIXTURE_DEST_CNPJ,
+      dhEmi: new Date('2026-11-21T12:00:00.000Z'),
+      tpNf: null,
+      vNf: null,
+      cSitNfe: null,
+      nProt: '135260000234567',
+      dhRecbto: new Date('2026-11-21T12:00:05.000Z'),
+      tpEvento: '110111',
+      nSeqEvento: 1,
+      xEvento: 'Cancelamento registrado',
+      nNf: null,
+      serie: null,
+    });
+  });
+
+  it('falls back to detEvento/descEvento when retEvento has no xEvento', () => {
+    const m = extractMetadata(
+      'PROC_EVENTO',
+      xml.replace('<xEvento>Cancelamento registrado</xEvento>', ''),
+      FIXTURE_DEST_CNPJ,
+    );
+    expect(m.xEvento).toBe('Cancelamento');
+  });
+});

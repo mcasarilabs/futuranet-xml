@@ -144,6 +144,27 @@ function resEventoMetadata(xml: string): DocumentMetadata {
   };
 }
 
+function procEventoMetadata(xml: string): DocumentMetadata {
+  const root = requireRoot(xml, 'procEventoNFe');
+  const ev = asRecord(asRecord(root.evento)?.infEvento);
+  if (!ev) throw new SefazResponseFormatError('infEvento not found in procEventoNFe');
+  const ret = asRecord(asRecord(root.retEvento)?.infEvento);
+  return {
+    ...emptyMetadata(),
+    chNFe: textOf(ev.chNFe),
+    cnpjEmit: textOf(ev.CNPJ),
+    cpfEmit: textOf(ev.CPF),
+    cnpjDest: textOf(ret?.CNPJDest),
+    dhEmi: toDate(textOf(ev.dhEvento)),
+    // The protocol is the event's (retEvento), never detEvento/nProt (the cancelled NF-e's).
+    nProt: textOf(ret?.nProt),
+    dhRecbto: toDate(textOf(ret?.dhRegEvento)),
+    tpEvento: textOf(ev.tpEvento),
+    nSeqEvento: toInt(textOf(ev.nSeqEvento)),
+    xEvento: textOf(ret?.xEvento) ?? textOf(asRecord(ev.detEvento)?.descEvento),
+  };
+}
+
 /** Extracts the indexed metadata of a document. Throws when the root does not match `docType`. */
 export function extractMetadata(
   docType: DocType,
@@ -159,7 +180,7 @@ export function extractMetadata(
       return procNfeMetadata(xml);
     case 'RES_EVENTO':
       return resEventoMetadata(xml);
-    default:
-      throw new Error(`metadata extraction not implemented for ${docType}`);
+    case 'PROC_EVENTO':
+      return procEventoMetadata(xml);
   }
 }
