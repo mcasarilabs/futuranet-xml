@@ -1,7 +1,12 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { and, eq, sql } from 'drizzle-orm';
+import yauzl from 'yauzl';
 import type { Database } from '../../../shared/db/client.js';
 import { getCompanyForTenant } from '../../../shared/companies/company-service.js';
 import { msg } from '../../../shared/i18n/messages.pt-BR.js';
+import { xmDocuments } from '../infra/tables.js';
+import { classifySchema } from '../sefaz/classify.js';
+import { extractMetadata } from '../sefaz/metadata.js';
 import type { IngestionService } from './ingestion-service.js';
 
 export type ImportClassification =
@@ -74,10 +79,78 @@ export class ImportService {
     const name = file.fileName.toLowerCase();
     if (name.endsWith('.xml')) {
       await this.importXml(ctx, file.fileName, file.content, totals);
+    } else if (name.endsWith('.zip')) {
+      await this.importZip(ctx, file, totals);
     } else {
       this.skip(totals, file.fileName, 'NOT_XML');
     }
     return totals;
+  }
+
+  private async importZip(
+    company: CompanyCtx,
+    file: ImportFile,
+    totals: ImportResult,
+  ): Promise<void> {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        yauzl.fromBuffer(file.content, { lazyEntries: true }, (err, zip) => {
+          if (err || !zip) return reject(err ?? new Error('invalid zip'));
+          const fail = (e: Error) => {
+            zip.close();
+            reject(e);
+          };
+          zip.on('error', fail);
+          zip.on('end', () => resolve());
+          zip.on('entry', (entry: yauzl.Entry) => {
+            if (entry.fileName.endsWith('/')) return zip.readEntry();
+            zip.openReadStream(entry, (e, stream) => {
+              if (e || !stream) return fail(e ?? new Error('unreadable entry'));
+              const parts: Buffer[] = [];
+              stream.on('data', (c: Buffer) => parts.push(c));
+              stream.on('error', fail);
+              stream.on('end', () => {
+                const label = `${file.fileName}/${entry.fileName}`;
+                const content = Buffer.concat(parts);
+                const next = entry.fileName.toLowerCase().endsWith('.xml')
+                  ? this.importXml(company, label, content, totals)
+                  : Promise.resolve(this.skip(totals, label, 'NOT_XML'));
+                next.then(() => zip.readEntry(), fail);
+              });
+            });
+          });
+          zip.readEntry();
+        });
+      });
+    } catch {
+      this.skip(totals, file.fileName, 'INVALID_ZIP');
+    }
+  }
+
+  /** True when a logically identical document (same key/type/event) is already stored. */
+  private async alreadyStored(company: CompanyCtx, schema: string, xml: string): Promise<boolean> {
+    const docType = classifySchema(schema);
+    let meta;
+    try {
+      meta = extractMetadata(docType, xml, company.cnpj);
+    } catch {
+      return false;
+    }
+    if (!meta.chNFe) return false;
+    const [row] = await this.deps.db
+      .select({ id: xmDocuments.id })
+      .from(xmDocuments)
+      .where(
+        and(
+          eq(xmDocuments.companyId, company.id),
+          eq(xmDocuments.chNfe, meta.chNFe),
+          eq(xmDocuments.docType, docType),
+          sql`coalesce(${xmDocuments.tpEvento}, '') = ${meta.tpEvento ?? ''}`,
+          sql`coalesce(${xmDocuments.nSeqEvento}, 0) = ${meta.nSeqEvento ?? 0}`,
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
   }
 
   protected skip(totals: ImportResult, fileName: string, reason: ImportSkipReason): void {
@@ -94,6 +167,10 @@ export class ImportService {
     const classified = classifyImportXml(xml);
     if (classified.kind === 'SKIP') {
       this.skip(totals, fileName, classified.reason);
+      return;
+    }
+    if (await this.alreadyStored(company, classified.schema, xml)) {
+      totals.duplicates += 1;
       return;
     }
     const { db, ingestion } = this.deps;
