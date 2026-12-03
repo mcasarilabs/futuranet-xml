@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Clock } from '../clock.js';
 import type { Database } from '../db/client.js';
 import type { EventBus } from '../events/event-bus.js';
@@ -118,20 +118,25 @@ export class CompanyService {
     return row?.fetchedAt ?? null;
   }
 
-  async create(tenantId: string, input: CompanyInput): Promise<CompanyView> {
-    if (!isValidCnpj(input.cnpj)) {
-      throw new AppError('VALIDATION_FAILED', msg('companies.invalidCnpj'), 400);
-    }
-    const cnpj = normalizeCnpj(input.cnpj);
-    if (!isUf(input.uf)) throw new AppError('VALIDATION_FAILED', msg('companies.invalidUf'), 400);
-    const initialUltNsu = input.initialUltNsu ?? 0;
-    if (!Number.isInteger(initialUltNsu) || initialUltNsu < 0) {
+  protected assertUf(uf: string): void {
+    if (!isUf(uf)) throw new AppError('VALIDATION_FAILED', msg('companies.invalidUf'), 400);
+  }
+
+  protected assertInitialNsu(value: number): void {
+    if (!Number.isInteger(value) || value < 0) {
       throw new AppError('VALIDATION_FAILED', msg('companies.invalidInitialNsu'), 400);
     }
+  }
+
+  protected async assertCertificate(
+    tenantId: string,
+    cnpj: string,
+    certificateId: string,
+  ): Promise<void> {
     const [cert] = await this.db
       .select()
       .from(certificates)
-      .where(and(eq(certificates.tenantId, tenantId), eq(certificates.id, input.certificateId)))
+      .where(and(eq(certificates.tenantId, tenantId), eq(certificates.id, certificateId)))
       .limit(1);
     if (!cert) throw new AppError('NOT_FOUND', msg('certificates.notFound'), 404);
     if (cert.holderType === 'PF') {
@@ -140,6 +145,72 @@ export class CompanyService {
     if (cert.cnpjBase !== cnpjBase(cnpj)) {
       throw new AppError('CERTIFICATE_MISMATCH', msg('certificates.mismatch'), 422);
     }
+  }
+
+  protected async findRow(tenantId: string, id: string): Promise<CompanyRow> {
+    const [row] = await this.db
+      .select()
+      .from(companies)
+      .where(and(eq(companies.tenantId, tenantId), eq(companies.id, id)))
+      .limit(1);
+    if (!row) throw new AppError('NOT_FOUND', msg('companies.notFound'), 404);
+    return row;
+  }
+
+  async list(tenantId: string): Promise<CompanyView[]> {
+    const rows = await this.db
+      .select()
+      .from(companies)
+      .where(eq(companies.tenantId, tenantId))
+      .orderBy(
+        sql`coalesce(${companies.isHeadOffice}, substring(${companies.cnpj} from 9 for 4) = '0001') desc`,
+        asc(companies.legalName),
+      );
+    const views: CompanyView[] = [];
+    for (const row of rows) {
+      views.push(toCompanyView(row, await this.latestFetchedAt(tenantId, row.id)));
+    }
+    return views;
+  }
+
+  async get(tenantId: string, id: string): Promise<CompanyView> {
+    const row = await this.findRow(tenantId, id);
+    return toCompanyView(row, await this.latestFetchedAt(tenantId, id));
+  }
+
+  async update(
+    tenantId: string,
+    id: string,
+    patch: Partial<Omit<CompanyInput, 'cnpj' | 'environment'>> & { active?: boolean },
+  ): Promise<CompanyView> {
+    const existing = await this.findRow(tenantId, id);
+    if (patch.uf !== undefined) this.assertUf(patch.uf);
+    if (patch.initialUltNsu !== undefined) this.assertInitialNsu(patch.initialUltNsu);
+    if (patch.certificateId !== undefined) {
+      await this.assertCertificate(tenantId, existing.cnpj, patch.certificateId);
+    }
+    const values: Partial<typeof companies.$inferInsert> = { updatedAt: this.clock.now() };
+    for (const [key, value] of Object.entries(patch)) {
+      if (value !== undefined) (values as Record<string, unknown>)[key] = value;
+    }
+    const [row] = await this.db
+      .update(companies)
+      .set(values)
+      .where(and(eq(companies.tenantId, tenantId), eq(companies.id, id)))
+      .returning();
+    await this.eventBus.publish({ type: 'company.changed', tenantId, companyId: id });
+    return toCompanyView(row!, await this.latestFetchedAt(tenantId, id));
+  }
+
+  async create(tenantId: string, input: CompanyInput): Promise<CompanyView> {
+    if (!isValidCnpj(input.cnpj)) {
+      throw new AppError('VALIDATION_FAILED', msg('companies.invalidCnpj'), 400);
+    }
+    const cnpj = normalizeCnpj(input.cnpj);
+    this.assertUf(input.uf);
+    const initialUltNsu = input.initialUltNsu ?? 0;
+    this.assertInitialNsu(initialUltNsu);
+    await this.assertCertificate(tenantId, cnpj, input.certificateId);
     try {
       const { certificateId, ...rest } = input;
       const [row] = await this.db
