@@ -151,6 +151,12 @@ const CASES: IsolationCase[] = [
     }),
   },
   {
+    method: 'GET',
+    route: '/api/xml-manager/dashboard',
+    url: (s) => `/api/xml-manager/dashboard?companyId=${s.companyId}`,
+    minRole: 'member',
+  },
+  {
     method: 'POST',
     route: '/api/xml-manager/companies/:id/lookups/access-key',
     url: (s) => `/api/xml-manager/companies/${s.companyId}/lookups/access-key`,
