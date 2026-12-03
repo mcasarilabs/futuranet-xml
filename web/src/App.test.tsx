@@ -1,15 +1,50 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
+import { appRoutes } from './router';
+import { apiError, mockApi, type MockHandler } from './test/mock-api';
+import { ADMIN, COMPANY_FILIAL, COMPANY_MATRIZ } from './test/fixtures';
 
-describe('App (baseline)', () => {
-  it('shows the product name', () => {
-    render(<App />);
-    expect(screen.getByRole('heading', { name: 'GestorXML' })).toBeInTheDocument();
+export function mockShellApi(extra: Record<string, MockHandler> = {}) {
+  return mockApi({
+    'GET /api/auth/me': { user: ADMIN },
+    'GET /api/companies': { items: [COMPANY_MATRIZ, COMPANY_FILIAL] },
+    'GET /api/notifications': { items: [] },
+    ...extra,
   });
+}
+export function renderApp(path: string) {
+  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
+  render(<App router={router} />);
+  return router;
+}
 
-  it('shows the pt-BR ready message', () => {
-    render(<App />);
-    expect(screen.getByText('Ambiente pronto para desenvolvimento.')).toBeInTheDocument();
+describe('App', () => {
+  it('sends anonymous users to the login page', async () => {
+    mockShellApi({
+      'GET /api/auth/me': apiError(401, 'UNAUTHENTICATED', 'Sessão expirada. Entre novamente.'),
+    });
+    renderApp('/');
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument();
+  });
+  it('renders the shell around an unknown page', async () => {
+    mockShellApi();
+    renderApp('/rota-inexistente');
+    expect(await screen.findByText('Página não encontrada')).toBeInTheDocument();
+    expect(screen.getByText('GestorXML')).toBeInTheDocument();
+    for (const group of ['Gestor de XML', 'Cadastros', 'Sistema']) {
+      expect(screen.getByRole('button', { name: group })).toBeInTheDocument();
+    }
+    expect(await screen.findByRole('button', { name: 'Todos os CNPJs' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('SEFAZ Nacional • Sem leituras');
+    expect(
+      screen.getByRole('button', { name: 'Menu do usuário: Marina Costa' }),
+    ).toBeInTheDocument();
+  });
+  it('redirects / to the dashboard path', async () => {
+    mockShellApi();
+    const router = renderApp('/');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/xml-manager/dashboard'));
   });
 });

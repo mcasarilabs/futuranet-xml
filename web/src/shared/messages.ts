@@ -4,7 +4,6 @@
  */
 export const messages = {
   'shell.loading': 'Carregando…',
-  'baseline.ready': 'Ambiente pronto para desenvolvimento.',
 
   'common.save': 'Salvar',
   'common.cancel': 'Cancelar',
@@ -72,6 +71,9 @@ export const messages = {
   'notifications.openWithCount': 'Notificações — {count} não lidas',
   'notifications.empty': 'Nenhuma notificação.',
   'notifications.markRead': 'Marcar como lida',
+
+  'notFound.title': 'Página não encontrada',
+  'notFound.description': 'O endereço acessado não existe.',
 
   'toast.close': 'Fechar notificação',
 
