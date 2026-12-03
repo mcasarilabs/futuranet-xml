@@ -1,9 +1,11 @@
-import { and, eq, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, lte, sql } from 'drizzle-orm';
 import type { Database } from '../../../shared/db/client.js';
 import { msg } from '../../../shared/i18n/messages.pt-BR.js';
 import { xmRecoveryQueue } from './tables.js';
 
-type QueueStatus = 'PENDING' | 'RECOVERED' | 'NOT_FOUND_DISCARDED' | 'FAILED';
+export type RecoveryStatus = 'PENDING' | 'RECOVERED' | 'NOT_FOUND_DISCARDED' | 'FAILED';
+export type RecoveryItem = typeof xmRecoveryQueue.$inferSelect;
+type QueueStatus = RecoveryStatus;
 
 export class RecoveryQueueRepo {
   constructor(private readonly db: Database) {}
@@ -66,5 +68,116 @@ export class RecoveryQueueRepo {
     };
     for (const r of rows) out[r.status] = r.n;
     return out;
+  }
+
+  /** Lowest-NSU PENDING item with nsu <= upToNsu (null = no bound), regardless of nextAttemptAt. */
+  async nextPending(
+    tenantId: string,
+    companyId: string,
+    upToNsu: number | null,
+  ): Promise<RecoveryItem | null> {
+    const [row] = await this.db
+      .select()
+      .from(xmRecoveryQueue)
+      .where(
+        and(
+          eq(xmRecoveryQueue.tenantId, tenantId),
+          eq(xmRecoveryQueue.companyId, companyId),
+          eq(xmRecoveryQueue.status, 'PENDING'),
+          upToNsu === null ? undefined : lte(xmRecoveryQueue.nsu, upToNsu),
+        ),
+      )
+      .orderBy(asc(xmRecoveryQueue.nsu))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async markRecovered(
+    tenantId: string,
+    itemId: string,
+    r: { documentId: string | null; cStat: string; xMotivo: string },
+    now: Date,
+  ): Promise<void> {
+    await this.resolvePending(tenantId, itemId, now, {
+      status: 'RECOVERED',
+      documentId: r.documentId,
+      lastCStat: r.cStat,
+      lastXMotivo: r.xMotivo,
+    });
+  }
+
+  async markNotFound(
+    tenantId: string,
+    itemId: string,
+    r: { cStat: string; xMotivo: string },
+    now: Date,
+  ): Promise<void> {
+    await this.resolvePending(tenantId, itemId, now, {
+      status: 'NOT_FOUND_DISCARDED',
+      lastCStat: r.cStat,
+      lastXMotivo: r.xMotivo,
+    });
+  }
+
+  async markFailed(
+    tenantId: string,
+    itemId: string,
+    r: { cStat: string; xMotivo: string },
+    now: Date,
+  ): Promise<void> {
+    await this.resolvePending(tenantId, itemId, now, {
+      status: 'FAILED',
+      lastCStat: r.cStat,
+      lastXMotivo: r.xMotivo,
+    });
+  }
+
+  /** Stays PENDING: retryCount + 1, last result and the next attempt time. */
+  async scheduleRetry(
+    tenantId: string,
+    itemId: string,
+    r: { cStat: string | null; xMotivo: string | null; nextAttemptAt: Date },
+    now: Date,
+  ): Promise<void> {
+    await this.resolvePending(tenantId, itemId, now, {
+      retryCount: sql`${xmRecoveryQueue.retryCount} + 1`,
+      lastCStat: r.cStat,
+      lastXMotivo: r.xMotivo,
+      nextAttemptAt: r.nextAttemptAt,
+    });
+  }
+
+  async countPending(tenantId: string, companyId: string, upToNsu: number | null): Promise<number> {
+    const [row] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(xmRecoveryQueue)
+      .where(
+        and(
+          eq(xmRecoveryQueue.tenantId, tenantId),
+          eq(xmRecoveryQueue.companyId, companyId),
+          eq(xmRecoveryQueue.status, 'PENDING'),
+          upToNsu === null ? undefined : lte(xmRecoveryQueue.nsu, upToNsu),
+        ),
+      );
+    return row?.n ?? 0;
+  }
+
+  /** Only a PENDING row of this tenant is ever updated: a resolved item is never re-resolved. */
+  private async resolvePending(
+    tenantId: string,
+    itemId: string,
+    now: Date,
+    set: Partial<typeof xmRecoveryQueue.$inferInsert> | Record<string, unknown>,
+  ): Promise<void> {
+    await this.db
+      .update(xmRecoveryQueue)
+      .set({ ...set, updatedAt: now })
+      .where(
+        and(
+          eq(xmRecoveryQueue.id, itemId),
+          eq(xmRecoveryQueue.tenantId, tenantId),
+          eq(xmRecoveryQueue.status, 'PENDING'),
+        ),
+      );
   }
 }
