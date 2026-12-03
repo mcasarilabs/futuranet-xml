@@ -57,6 +57,17 @@ export const messages = {
   'nav.health.warning': 'Status: instável',
   'nav.health.danger': 'Status: bloqueio ou pausa',
 
+  'sefaz.health.label': 'SEFAZ Nacional',
+  'sefaz.health.operational': 'Operacional',
+  'sefaz.health.unstable': 'Instável',
+  'sefaz.health.unavailable': 'Indisponível',
+  'sefaz.health.unknown': 'Sem leituras',
+  'userMenu.open': 'Menu do usuário: {name}',
+  'userMenu.logout': 'Sair',
+  'header.search.label': 'Busca global',
+  'header.search.placeholder': 'Buscar por chave de 44 dígitos, CNPJ ou número…',
+  'header.period.label': 'Período',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
