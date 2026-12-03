@@ -3,11 +3,12 @@ import type { Clock } from '../../../shared/clock.js';
 import type { AppConfig } from '../../../shared/config/env.js';
 import type { Database } from '../../../shared/db/client.js';
 import { UF_IBGE_CODES } from '../../../shared/ids/uf.js';
+import { backoffDelayMs } from '../domain/backoff.js';
 import { classifyDistCStat } from '../domain/cstat.js';
 import { RecoveryQueueRepo } from '../infra/recovery-queue-repo.js';
 import { SyncStateRepo } from '../infra/sync-state-repo.js';
 import { buildDistDFeInt } from '../sefaz/dist-request.js';
-import { parseRetDistDFeInt } from '../sefaz/dist-response.js';
+import { parseRetDistDFeInt, type RetDistDFeInt } from '../sefaz/dist-response.js';
 import { decodeDocZip } from '../sefaz/doczip.js';
 import { extractSoapResult, wrapDistSoap } from '../sefaz/soap.js';
 import type { IngestInputDoc, IngestResult, IngestionService } from './ingestion-service.js';
@@ -62,6 +63,8 @@ export class GapRecoveryService {
       });
       if (next === 'DONE' || next === null) return { processed, stoppedBy: 'DONE' };
       const item = next;
+      // Strict ascending order: never skip ahead while the lowest item waits for its retry.
+      if (item.nextAttemptAt.getTime() > now.getTime()) return { processed, stoppedBy: 'ERROR' };
 
       const body = wrapDistSoap(
         buildDistDFeInt({
@@ -87,22 +90,61 @@ export class GapRecoveryService {
           reason === 'QUOTA_EXCEEDED' ? 'QUOTA' : reason === 'COMPANY_LOCKED' ? 'LOCK' : 'ERROR';
         return { processed, stoppedBy };
       }
-      // Transport failures are handled in M3-T8; until then they stop the run.
-      if ('transportError' in outcome) return { processed, stoppedBy: 'ERROR' };
       processed++;
 
-      const ret = parseRetDistDFeInt(extractSoapResult(outcome.response.body, 'retDistDFeInt'));
+      /** Company BACKOFF + item retry after a transport-level failure (the gateway closed the row). */
+      const backoffAfterFailure = async (message: string): Promise<GapRecoveryStop> => {
+        await db.transaction(async (tx) => {
+          const applied = await applySyncEvent(
+            tx,
+            ctx,
+            { kind: 'TRANSPORT_ERROR', message },
+            now,
+            cfg,
+          );
+          await new RecoveryQueueRepo(tx).scheduleRetry(
+            ctx.tenantId,
+            item.id,
+            {
+              cStat: null,
+              xMotivo: message,
+              nextAttemptAt:
+                applied.state.backoffUntil ??
+                new Date(now.getTime() + backoffDelayMs(item.retryCount)),
+            },
+            now,
+          );
+        });
+        return 'ERROR';
+      };
+
+      if ('transportError' in outcome) {
+        return { processed, stoppedBy: await backoffAfterFailure(outcome.transportError) };
+      }
+
+      let ret: RetDistDFeInt;
+      try {
+        ret = parseRetDistDFeInt(extractSoapResult(outcome.response.body, 'retDistDFeInt'));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await gateway.recordResult(outcome.requestId, {
+          cStat: null,
+          xMotivo: null,
+          ultNsu: null,
+          maxNsu: null,
+          docCount: null,
+          error: message,
+        });
+        logger.error({ companyId, nsu: item.nsu, error: message }, 'unparseable consNSU response');
+        return { processed, stoppedBy: await backoffAfterFailure(message) };
+      }
+
       const docs: IngestInputDoc[] = ret.docs.map((d) => {
         try {
           return { nsu: d.nsu ?? item.nsu, schema: d.schema, xml: decodeDocZip(d.base64) };
         } catch {
           logger.warn({ companyId, nsu: d.nsu }, 'docZip decode failed');
-          return {
-            nsu: d.nsu ?? item.nsu,
-            schema: d.schema,
-            xml: null,
-            rawBase64: d.base64,
-          };
+          return { nsu: d.nsu ?? item.nsu, schema: d.schema, xml: null, rawBase64: d.base64 };
         }
       });
 
@@ -111,6 +153,13 @@ export class GapRecoveryService {
       let ingestResult: IngestResult | undefined;
       await db.transaction(async (tx) => {
         const queue = new RecoveryQueueRepo(tx);
+        const applied = await applySyncEvent(
+          tx,
+          ctx,
+          { kind: 'POINT_RESPONSE', queryType: 'CONS_NSU', ...res },
+          now,
+          cfg,
+        );
         if (cls === 'DOCS_FOUND' && docs.length > 0) {
           ingestResult = await ingestion.ingest(
             tx,
@@ -125,14 +174,23 @@ export class GapRecoveryService {
           );
         } else if (cls === 'DOCS_FOUND' || cls === 'NO_DOCS') {
           await queue.markNotFound(ctx.tenantId, item.id, res, now);
+        } else if (cls === 'DOCUMENT_REJECTED' || cls === 'NSU_AHEAD') {
+          // These do not change the company on point queries: close the item or it repeats forever.
+          await queue.markFailed(ctx.tenantId, item.id, res, now);
+        } else if (cls === 'SERVICE_UNAVAILABLE' || cls === 'UNKNOWN') {
+          await queue.scheduleRetry(
+            ctx.tenantId,
+            item.id,
+            {
+              ...res,
+              nextAttemptAt:
+                applied.state.backoffUntil ??
+                new Date(now.getTime() + backoffDelayMs(item.retryCount)),
+            },
+            now,
+          );
         }
-        await applySyncEvent(
-          tx,
-          ctx,
-          { kind: 'POINT_RESPONSE', queryType: 'CONS_NSU', ...res },
-          now,
-          cfg,
-        );
+        // IMPROPER_CONSUMPTION (locked), AUTH_ERROR and REQUEST_INVALID (paused): item untouched.
       });
 
       if (ingestResult) await ingestion.publishAfterCommit(ingestResult);
@@ -142,8 +200,18 @@ export class GapRecoveryService {
         maxNsu: ret.maxNsu,
         docCount: ret.docs.length,
       });
-      // 656: the state machine locked the company (item stays PENDING); stop sending anything.
+      if (cls === 'UNKNOWN') {
+        logger.error({ companyId, cStat: ret.cStat }, 'unknown cStat on consNSU');
+      }
       if (cls === 'IMPROPER_CONSUMPTION') return { processed, stoppedBy: 'LOCK' };
+      if (
+        cls === 'SERVICE_UNAVAILABLE' ||
+        cls === 'UNKNOWN' ||
+        cls === 'AUTH_ERROR' ||
+        cls === 'REQUEST_INVALID'
+      ) {
+        return { processed, stoppedBy: 'ERROR' };
+      }
     }
   }
 }
