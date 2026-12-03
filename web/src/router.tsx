@@ -10,6 +10,7 @@ import { CompanySelectionProvider } from './shared/selection/CompanySelectionPro
 import { PeriodProvider } from './shared/selection/PeriodProvider';
 import { CertificatesPage } from './shared/pages/CertificatesPage';
 import { CompaniesPage } from './shared/pages/CompaniesPage';
+import { UsersPage } from './shared/pages/UsersPage';
 import { SettingsPage } from './shared/pages/SettingsPage';
 import { EmptyState } from './shared/ui/EmptyState';
 
@@ -45,6 +46,7 @@ export const appRoutes: RouteObject[] = [
       ...webModules.flatMap((m) => m.routes),
       { path: '/companies', element: <CompaniesPage /> },
       { path: '/certificates', element: <CertificatesPage /> },
+      { path: '/users', element: <UsersPage /> },
       { path: '/settings', element: <SettingsPage sections={<XmlImportExportSection />} /> },
       { path: '*', element: <NotFound /> },
     ],

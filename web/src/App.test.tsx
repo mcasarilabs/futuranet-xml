@@ -72,4 +72,9 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Importar e exportar XMLs' })).toBeInTheDocument();
   });
+  it('mounts the Usuários page at /users', async () => {
+    mockShellApi({ 'GET /api/users': { items: [] } });
+    renderApp('/users');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Usuários' })).toBeInTheDocument();
+  });
 });
