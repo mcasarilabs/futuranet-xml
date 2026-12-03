@@ -67,3 +67,13 @@ export function syncStatusPresentation(s: SyncTiming, nowMs: number): SyncStatus
       return { label: t('sync.status.disabled'), variant: 'neutral', countdownTarget: null };
   }
 }
+
+export function pauseReasonLabel(code: string): string {
+  const cert = /^CERT_ERROR_(\d+)$/.exec(code);
+  if (cert) return t('pauseReason.certError', { cStat: cert[1]! });
+  const invalid = /^REQUEST_INVALID_(\d+)$/.exec(code);
+  if (invalid) return t('pauseReason.requestInvalid', { cStat: invalid[1]! });
+  if (code === 'AUDIT_589') return t('pauseReason.audit589');
+  if (code === 'GAP_TOO_LARGE') return t('pauseReason.gapTooLarge');
+  return t('pauseReason.unknown', { code });
+}

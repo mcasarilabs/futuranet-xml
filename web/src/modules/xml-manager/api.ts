@@ -84,3 +84,26 @@ export function useAccessKeyLookup(
     },
   });
 }
+
+export type SyncActionInput =
+  { kind: 'resume' } | { kind: 'resync'; ultNsu: number } | { kind: 'accept-large-gap' };
+
+export function useSyncAction(
+  companyId: string,
+): UseMutationResult<SyncStateView, ApiError, SyncActionInput> {
+  const queryClient = useQueryClient();
+  return useMutation<SyncStateView, ApiError, SyncActionInput>({
+    mutationFn: (input) =>
+      apiSend<SyncStateView>(
+        'POST',
+        `/xml-manager/companies/${companyId}/actions/${input.kind}`,
+        input.kind === 'resync' ? { ultNsu: input.ultNsu } : {},
+      ),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['sync-state', companyId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
+    },
+  });
+}
