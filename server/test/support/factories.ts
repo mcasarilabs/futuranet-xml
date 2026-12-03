@@ -1,11 +1,13 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type {
   QueryType,
   RequestOrigin,
 } from '../../src/modules/xml-manager/domain/document-types.js';
+import type { XmlStorage } from '../../src/modules/xml-manager/infra/xml-storage.js';
 import {
   xmDocuments,
+  xmManifestations,
   xmRecoveryQueue,
   xmSefazRequests,
   xmSyncState,
@@ -189,6 +191,51 @@ export async function createDocument(
       companyId: ctx.companyId,
     })
     .returning({ id: xmDocuments.id });
+  return row!.id;
+}
+
+/** Stores `xml` in `storage` and creates a document row pointing at it. */
+export async function createStoredDocument(
+  db: Database,
+  ctx: TenantCompanyRef,
+  o: Partial<typeof xmDocuments.$inferInsert>,
+  storage: XmlStorage,
+  xml: string,
+): Promise<{ id: string; storageKey: string }> {
+  const storageKey = o.storageKey ?? `test/${randomUUID()}.xml`;
+  await storage.put(storageKey, xml);
+  const id = await createDocument(db, ctx, {
+    ...o,
+    storageKey,
+    sizeBytes: Buffer.byteLength(xml),
+    sha256: createHash('sha256')
+      .update(xml + randomUUID())
+      .digest('hex'),
+  });
+  return { id, storageKey };
+}
+
+/** A ciência (210210) manifestation row; returns its id. */
+export async function createManifestation(
+  db: Database,
+  ctx: TenantCompanyRef,
+  o: {
+    chNfe: string;
+    status?: 'PENDING' | 'SENT' | 'REGISTERED' | 'DUPLICATE' | 'REJECTED' | 'FAILED';
+  },
+): Promise<string> {
+  const [row] = await db
+    .insert(xmManifestations)
+    .values({
+      tenantId: ctx.tenantId,
+      companyId: ctx.companyId,
+      chNfe: o.chNfe,
+      tpEvento: '210210',
+      nSeqEvento: 1,
+      status: o.status ?? 'PENDING',
+      nextAttemptAt: new Date('2026-11-27T12:00:00Z'),
+    })
+    .returning({ id: xmManifestations.id });
   return row!.id;
 }
 
