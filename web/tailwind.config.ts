@@ -12,6 +12,13 @@ export default {
         card: { DEFAULT: '#FFFFFF', border: '#E2E8F0' },
         primary: { DEFAULT: '#4F46E5', hover: '#4338CA' },
         chart: { a: '#6366F1', b: '#10B981' },
+        status: {
+          success: { bg: '#DCFCE7', fg: '#166534' },
+          warning: { bg: '#FEF3C7', fg: '#92400E' },
+          danger: { bg: '#FEE2E2', fg: '#991B1B' },
+          info: { bg: '#DBEAFE', fg: '#1E40AF' },
+          neutral: { bg: '#E2E8F0', fg: '#1E293B' },
+        },
       },
       borderRadius: { card: '12px' },
       boxShadow: { card: '0 1px 2px rgb(15 23 42 / 0.06)' },
