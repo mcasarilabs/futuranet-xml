@@ -33,7 +33,9 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function buildTestApp(opts: { config?: Partial<AppConfig> } = {}): Promise<TestApp> {
+export async function buildTestApp(
+  opts: { config?: Partial<AppConfig>; importMaxBytes?: number } = {},
+): Promise<TestApp> {
   const xmlDir = mkdtempSync(join(tmpdir(), 'gx-xml-'));
   const config = testConfig({ xmlStorageDir: xmlDir, ...opts.config });
   const clock = new FakeClock();
@@ -44,7 +46,7 @@ export async function buildTestApp(opts: { config?: Partial<AppConfig> } = {}): 
   const storage = new FsXmlStorage(xmlDir);
   const app = await buildApp(deps, {
     registryProvider: registry,
-    modules: [createXmlManagerModule({ transport, storage })],
+    modules: [createXmlManagerModule({ transport, storage, importMaxBytes: opts.importMaxBytes })],
     onRoute: (r) => routes.push(`${r.method} ${r.url}`),
   });
   return {

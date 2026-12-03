@@ -1,5 +1,6 @@
 import type { ModuleDefinition } from '../../shared/module.js';
 import { registerDocumentRoutes } from './api/documents-routes.js';
+import { registerImportRoutes } from './api/import-routes.js';
 import { registerLookupRoutes } from './api/lookup-routes.js';
 import { registerRecoveryRoutes } from './api/recovery-routes.js';
 import { registerSefazLogRoutes } from './api/sefaz-log-routes.js';
@@ -20,6 +21,7 @@ export function createXmlManagerModule(overrides: XmlManagerOverrides = {}): Mod
       await registerLookupRoutes(app, deps, services);
       await registerSefazLogRoutes(app, deps, services);
       await registerDocumentRoutes(app, deps, services);
+      await registerImportRoutes(app, deps, services);
     },
     jobs: [xmlManagerWorkerJob],
   };

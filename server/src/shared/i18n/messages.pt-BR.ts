@@ -41,6 +41,9 @@ export const serverMessages = {
     'Não foi possível comunicar com a SEFAZ. Tente novamente em alguns minutos.',
   'lookup.notFound137': 'Nenhuma NF-e encontrada na SEFAZ para esta chave de acesso.',
   'lookup.rejected': 'A SEFAZ não retornou o documento: {xMotivo} (código {cStat}).',
+  'import.tooLarge': 'O arquivo excede o limite de 200 MB.',
+  'import.companyRequired': 'Selecione a empresa de destino da importação.',
+  'import.fileRequired': 'Envie um arquivo .xml ou .zip.',
   'ciencia.notApplicable':
     'A ciência da operação só pode ser registrada para resumos de NF-e autorizadas.',
   'export.notFound': 'Um ou mais documentos não foram encontrados.',

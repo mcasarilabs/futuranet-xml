@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NotificationService } from '../src/shared/notifications/notification-service.js';
-import { buildTestApp, signIn, type TestApp } from './support/http.js';
+import { buildTestApp, multipartPayload, signIn, type TestApp } from './support/http.js';
 import { resetDb } from './support/db.js';
 import { FIXTURE_CH_NFE, sefazResponseFixture } from './support/fixtures.js';
 import {
@@ -25,6 +25,10 @@ interface IsolationCase {
   url: (s: Seed) => string;
   payload?: (s: Seed) => Record<string, unknown>;
   minRole: 'member' | 'admin';
+  multipart?: (s: Seed) => {
+    fields: Record<string, string>;
+    files: { field: string; filename: string; content: Buffer }[];
+  };
 }
 
 const CASES: IsolationCase[] = [
@@ -130,6 +134,24 @@ const CASES: IsolationCase[] = [
   },
   {
     method: 'POST',
+    route: '/api/xml-manager/imports',
+    url: () => '/api/xml-manager/imports',
+    minRole: 'member',
+    multipart: (s) => ({
+      fields: { companyId: s.companyId },
+      files: [
+        {
+          field: 'file',
+          filename: 'nota.xml',
+          content: Buffer.from(
+            '<resNFe versao="1.01"><chNFe>35261198765432000198550010004829101123456780</chNFe><cSitNFe>1</cSitNFe></resNFe>',
+          ),
+        },
+      ],
+    }),
+  },
+  {
+    method: 'POST',
     route: '/api/xml-manager/companies/:id/lookups/access-key',
     url: (s) => `/api/xml-manager/companies/${s.companyId}/lookups/access-key`,
     payload: () => ({ chNFe: FIXTURE_CH_NFE }),
@@ -199,13 +221,16 @@ beforeAll(async () => {
 });
 afterAll(() => t.close());
 
-const send = (c: IsolationCase, cookie?: string) =>
-  t.app.inject({
+const send = (c: IsolationCase, cookie?: string) => {
+  const mp = c.multipart?.(seed);
+  const encoded = mp ? multipartPayload(mp.fields, mp.files) : undefined;
+  return t.app.inject({
     method: c.method,
     url: c.url(seed),
-    payload: c.payload?.(seed),
-    headers: cookie ? { cookie } : {},
+    payload: encoded ? encoded.payload : c.payload?.(seed),
+    headers: { ...(encoded?.headers ?? {}), ...(cookie ? { cookie } : {}) },
   });
+};
 
 describe.each(CASES)('$method $route', (c) => {
   it('anonymous → 401', async () => {
