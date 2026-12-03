@@ -13,6 +13,7 @@ import { hashPassword } from '../../src/shared/auth/password.js';
 import type { UserKind, UserRole } from '../../src/shared/auth/session-service.js';
 import { closeTestDb, testConfig, testDeps } from './db.js';
 import { FakeClock } from './fake-clock.js';
+import { createTenant } from './factories.js';
 
 export interface TestApp {
   app: FastifyInstance;
@@ -83,4 +84,29 @@ export async function createUser(
     })
     .returning();
   return { id: row!.id, email, password, name, tenantId: o.tenantId, kind, role };
+}
+
+/** Logs in through the real route and returns "gx_session=<token>". */
+export async function loginAs(
+  app: FastifyInstance,
+  u: { email: string; password: string },
+): Promise<string> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    payload: { email: u.email, password: u.password },
+  });
+  if (res.statusCode !== 200) throw new Error(`loginAs failed: ${res.statusCode} ${res.body}`);
+  return String([res.headers['set-cookie']].flat()[0]).split(';')[0]!;
+}
+
+export async function signIn(
+  t: TestApp,
+  o: { role?: UserRole; tenantId?: string; kind?: UserKind } = {},
+): Promise<{ tenantId: string | null; user: CreatedUser; cookie: string }> {
+  const kind = o.kind ?? 'CUSTOMER';
+  const tenantId = kind === 'PLATFORM' ? null : (o.tenantId ?? (await createTenant(t.db)).id);
+  const role = kind === 'PLATFORM' ? 'admin' : (o.role ?? 'member');
+  const user = await createUser(t.db, { tenantId, kind, role });
+  return { tenantId, user, cookie: await loginAs(t.app, user) };
 }
