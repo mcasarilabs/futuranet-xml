@@ -1,4 +1,6 @@
-import { normalizeCnpj } from '../ids/cnpj.js';
+import { AppError } from '../http/errors.js';
+import { msg } from '../i18n/messages.pt-BR.js';
+import { isValidCnpj, normalizeCnpj } from '../ids/cnpj.js';
 import type { CompanyRegistryData, CompanyRegistryProvider } from './cnpj-registry.js';
 
 export const BRASILAPI_CNPJ_URL = 'https://brasilapi.com.br/api/cnpj/v1';
@@ -75,11 +77,28 @@ export class BrasilApiProvider implements CompanyRegistryProvider {
   }
 
   async lookup(cnpj: string): Promise<CompanyRegistryData> {
-    const digitsOnly = normalizeCnpj(cnpj);
-    const res = await this.fetchImpl(`${BRASILAPI_CNPJ_URL}/${digitsOnly}`, {
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-    return mapBrasilApi((await res.json()) as Json);
+    if (!isValidCnpj(cnpj)) {
+      throw new AppError('VALIDATION_FAILED', msg('companies.invalidCnpj'), 400);
+    }
+    const unavailable = () =>
+      new AppError('REGISTRY_UNAVAILABLE', msg('registry.unavailable'), 503);
+    let res: Response;
+    try {
+      res = await this.fetchImpl(`${BRASILAPI_CNPJ_URL}/${normalizeCnpj(cnpj)}`, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch {
+      throw unavailable();
+    }
+    if (res.status === 404) throw new AppError('NOT_FOUND', msg('registry.notFound'), 404);
+    if (!res.ok) throw unavailable();
+    let json: Json;
+    try {
+      json = (await res.json()) as Json;
+    } catch {
+      throw unavailable();
+    }
+    return mapBrasilApi(json);
   }
 }

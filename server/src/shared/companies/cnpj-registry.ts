@@ -1,3 +1,7 @@
+import type { AppConfig } from '../config/env.js';
+import { BrasilApiProvider } from './brasilapi-provider.js';
+import { SerproProvider } from './serpro-provider.js';
+
 export interface CompanyRegistryData {
   cnpj: string;
   legalName: string;
@@ -30,4 +34,13 @@ export interface CompanyRegistryData {
 export interface CompanyRegistryProvider {
   readonly name: 'brasilapi' | 'serpro';
   lookup(cnpj: string): Promise<CompanyRegistryData>;
+}
+
+export function createRegistryProvider(
+  config: Pick<AppConfig, 'companyRegistryProvider'>,
+  fetchImpl?: typeof fetch,
+): CompanyRegistryProvider {
+  return config.companyRegistryProvider === 'serpro'
+    ? new SerproProvider()
+    : new BrasilApiProvider(fetchImpl ? { fetch: fetchImpl } : {});
 }

@@ -13,6 +13,12 @@ export const serverMessages = {
   'users.passwordTooShort': 'A senha deve ter pelo menos 10 caracteres.',
   'users.cannotDemoteSelf': 'Você não pode remover o seu próprio acesso de administrador.',
   'notifications.notFound': 'Notificação não encontrada.',
+  'registry.unavailable':
+    'Não foi possível consultar a Receita agora. Preencha os dados manualmente ou tente novamente.',
+  'registry.notFound': 'CNPJ não encontrado na Receita Federal.',
+  'registry.serproNotConfigured':
+    'A consulta pela Serpro ainda não está configurada. Preencha os dados manualmente.',
+  'companies.invalidCnpj': 'CNPJ inválido. Verifique os 14 dígitos.',
   'auth.invalidCredentials': 'E-mail ou senha inválidos.',
   'http.unsupportedContentType': 'Formato de requisição não suportado. Envie os dados em JSON.',
   'errors.conflict': 'A operação conflita com o estado atual do registro.',
