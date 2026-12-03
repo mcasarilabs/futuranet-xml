@@ -3,9 +3,10 @@ import type { Clock } from '../../../shared/clock.js';
 import { getCompanyForTenant } from '../../../shared/companies/company-service.js';
 import type { Database } from '../../../shared/db/client.js';
 import type { QueryType, RequestOrigin } from '../domain/document-types.js';
-import { dayRangeSaoPaulo } from '../domain/period.js';
+import { dayRangeSaoPaulo, daysInRange } from '../domain/period.js';
 import type { SyncStatus } from '../domain/sync-state.js';
-import type { DocumentListItem } from '../infra/document-repo.js';
+import { DocumentRepo, type DocumentListItem } from '../infra/document-repo.js';
+import { recoveryProgress } from './sync-state-view-service.js';
 
 export interface DashboardQuery {
   companyId?: string;
@@ -154,10 +155,106 @@ export class DashboardService {
         },
       },
       sefazHealth,
-      daily: [],
-      companies: [],
-      latestEvents: [],
-      latestDocuments: [],
+      daily: await this.daily(tenantId, q, companyDoc),
+      companies: await this.companyRows(tenantId, q.companyId),
+      latestEvents: await this.latestEvents(tenantId, companyReq),
+      latestDocuments: (
+        await new DocumentRepo(this.deps.db).search(
+          tenantId,
+          { companyId: q.companyId, sort: 'createdAt' },
+          1,
+          10,
+        )
+      ).items,
     };
+  }
+
+  private async daily(tenantId: string, q: DashboardQuery, companyDoc: SQL) {
+    const { from, to } = dayRangeSaoPaulo(q.fromDay, q.toDay);
+    const rows = await this.rows<{ day: string; proc: number; others: number }>(sql`
+      select to_char(d.created_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day,
+        count(*) filter (where d.doc_type = 'PROC_NFE')::int as proc,
+        count(*) filter (where d.doc_type <> 'PROC_NFE')::int as others
+      from xm_documents d join companies c on c.id = d.company_id
+      where c.tenant_id = ${tenantId}::uuid ${companyDoc}
+        and d.created_at >= ${from.toISOString()}::timestamptz and d.created_at < ${to.toISOString()}::timestamptz
+      group by 1`);
+    const byDay = new Map(rows.map((r) => [r.day, r]));
+    return daysInRange(q.fromDay, q.toDay).map((day) => ({
+      day,
+      procNfe: byDay.get(day)?.proc ?? 0,
+      others: byDay.get(day)?.others ?? 0,
+    }));
+  }
+
+  private async companyRows(tenantId: string, companyId?: string): Promise<DashboardCompanyRow[]> {
+    const only = companyId ? sql`and c.id = ${companyId}::uuid` : sql``;
+    const rows = await this.rows<{
+      id: string;
+      cnpj: string;
+      legal_name: string;
+      trade_name: string | null;
+      head: boolean;
+      status: SyncStatus | null;
+      pause_reason: string | null;
+      locked_until: Date | null;
+      backoff_until: Date | null;
+      dist_not_before: Date | null;
+      last_success_at: Date | null;
+    }>(sql`
+      select c.id, c.cnpj, c.legal_name, c.trade_name,
+        coalesce(c.is_head_office, substring(c.cnpj from 9 for 4) = '0001') as head,
+        s.status, s.pause_reason, s.locked_until, s.backoff_until, s.dist_not_before, s.last_success_at
+      from companies c left join xm_sync_state s on s.company_id = c.id
+      where c.tenant_id = ${tenantId}::uuid ${only}
+      order by coalesce(c.is_head_office, substring(c.cnpj from 9 for 4) = '0001') desc, c.cnpj`);
+    const progress = await recoveryProgress(
+      this.deps.db,
+      tenantId,
+      rows.map((r) => r.id),
+    );
+    const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
+    return rows.map((r) => ({
+      companyId: r.id,
+      cnpj: r.cnpj,
+      legalName: r.legal_name,
+      tradeName: r.trade_name,
+      isHeadOffice: r.head,
+      status: r.status ?? 'ACTIVE',
+      pauseReason: r.pause_reason,
+      lockedUntil: iso(r.locked_until),
+      backoffUntil: iso(r.backoff_until),
+      distNotBefore: iso(r.dist_not_before),
+      lastSuccessAt: iso(r.last_success_at),
+      recovery: {
+        done: progress.get(r.id)?.done ?? 0,
+        total: progress.get(r.id)?.total ?? 0,
+      },
+    }));
+  }
+
+  private async latestEvents(
+    tenantId: string,
+    companyReq: SQL,
+  ): Promise<DashboardView['latestEvents']> {
+    const rows = await this.rows<{
+      at: Date;
+      company_id: string;
+      query_type: QueryType;
+      origin: RequestOrigin;
+      c_stat: string | null;
+    }>(sql`
+      select r.finished_at as at, r.company_id, r.query_type, r.origin, r.c_stat
+      from xm_sefaz_requests r join companies c on c.id = r.company_id
+      where c.tenant_id = ${tenantId}::uuid ${companyReq}
+        and r.status in ('COMPLETED','TRANSPORT_ERROR') and r.finished_at is not null
+      order by r.finished_at desc limit 3`);
+    return rows.map((r) => ({
+      at: new Date(r.at).toISOString(),
+      companyId: r.company_id,
+      queryType: r.query_type,
+      origin: r.origin,
+      cStat: r.c_stat,
+    }));
   }
 }
