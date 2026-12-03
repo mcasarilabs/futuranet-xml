@@ -7,6 +7,7 @@ export const serverMessages = {
   'errors.unauthenticated': 'Sessão expirada ou inválida. Faça login novamente.',
   'errors.forbidden': 'Você não tem permissão para realizar esta ação.',
   'errors.notFound': 'Recurso não encontrado.',
+  'http.unsupportedContentType': 'Formato de requisição não suportado. Envie os dados em JSON.',
   'errors.conflict': 'A operação conflita com o estado atual do registro.',
   'errors.internal': 'Erro interno. Tente novamente em instantes.',
   'errors.companyLocked': 'CNPJ bloqueado pela SEFAZ (consumo indevido) até {until}.',

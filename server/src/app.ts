@@ -1,10 +1,13 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import { registerAuth } from './shared/auth/auth-plugin.js';
 import { registerErrorHandler } from './shared/http/errors.js';
-import type { ModuleDeps } from './shared/module.js';
-import { modules } from './modules/registry.js';
+import type { ModuleDefinition, ModuleDeps } from './shared/module.js';
+import { modules as registeredModules } from './modules/registry.js';
 
 export interface BuildAppOptions {
   logger?: boolean;
+  modules?: readonly ModuleDefinition[];
 }
 
 /** Builds the HTTP application without listening, so tests can use `app.inject`. */
@@ -13,11 +16,14 @@ export async function buildApp(
   options: BuildAppOptions = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
   registerErrorHandler(app);
+  await registerAuth(app, deps);
 
   app.get('/api/health', async () => ({ status: 'ok' }));
 
-  for (const mod of modules) {
+  for (const mod of options.modules ?? registeredModules) {
     await app.register(async (scope) => mod.registerRoutes(scope, deps), {
       prefix: `/api/${mod.name}`,
     });
