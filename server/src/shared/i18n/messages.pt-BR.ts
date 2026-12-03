@@ -41,6 +41,11 @@ export const serverMessages = {
     'Não foi possível comunicar com a SEFAZ. Tente novamente em alguns minutos.',
   'lookup.notFound137': 'Nenhuma NF-e encontrada na SEFAZ para esta chave de acesso.',
   'lookup.rejected': 'A SEFAZ não retornou o documento: {xMotivo} (código {cStat}).',
+  'export.notFound': 'Um ou mais documentos não foram encontrados.',
+  'export.tooMany':
+    'A exportação está limitada a {max} arquivos. Refine os filtros e tente novamente.',
+  'export.empty': 'Nenhum documento encontrado para exportar.',
+  'export.selectionRequired': 'Informe os documentos ou um filtro para exportar.',
   'documents.fileMissing': 'Arquivo XML não encontrado no armazenamento.',
   'documents.notFound': 'Documento não encontrado.',
   'period.invalid': 'O período informado é inválido.',

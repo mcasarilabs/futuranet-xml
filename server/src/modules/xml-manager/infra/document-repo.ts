@@ -217,12 +217,7 @@ export class DocumentRepo {
       );
   }
 
-  async search(
-    tenantId: string,
-    f: DocumentFilter,
-    page: number,
-    pageSize: number,
-  ): Promise<{ items: DocumentListItem[]; total: number }> {
+  private conditions(tenantId: string, f: DocumentFilter): SQL | undefined {
     const c: (SQL | undefined)[] = [eq(xmDocuments.tenantId, tenantId)];
     if (f.companyId) c.push(eq(xmDocuments.companyId, f.companyId));
     if (f.from) c.push(gte(xmDocuments.dhEmi, f.from));
@@ -246,7 +241,16 @@ export class DocumentRepo {
     if (f.cienciaStatus === 'NONE') c.push(isNull(xmManifestations.id));
     else if (f.cienciaStatus) c.push(eq(xmManifestations.status, f.cienciaStatus));
     if (!f.includeSuperseded) c.push(isNull(xmDocuments.supersededBy));
-    const where = and(...c);
+    return and(...c);
+  }
+
+  async search(
+    tenantId: string,
+    f: DocumentFilter,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: DocumentListItem[]; total: number }> {
+    const where = this.conditions(tenantId, f);
     const order =
       f.sort === 'createdAt'
         ? [desc(xmDocuments.createdAt)]
@@ -324,5 +328,43 @@ export class DocumentRepo {
       supersededBy: d.supersededBy,
       related,
     };
+  }
+
+  /** Rows to export: explicit ids (superseded rows allowed) or a filter. At most `limit` rows. */
+  async listForExport(
+    tenantId: string,
+    sel: { ids?: string[]; filter?: DocumentFilter },
+    limit: number,
+  ): Promise<
+    {
+      id: string;
+      companyCnpj: string;
+      docType: DocType;
+      chNfe: string | null;
+      tpEvento: string | null;
+      nSeqEvento: number | null;
+      storageKey: string;
+    }[]
+  > {
+    const where = sel.ids
+      ? and(eq(xmDocuments.tenantId, tenantId), inArray(xmDocuments.id, sel.ids))
+      : this.conditions(tenantId, sel.filter ?? {});
+    const rows = await this.joined()
+      .where(where)
+      .orderBy(
+        sql`${xmDocuments.dhEmi} desc nulls last`,
+        desc(xmDocuments.createdAt),
+        asc(xmDocuments.id),
+      )
+      .limit(limit);
+    return rows.map(({ d, companyCnpj }) => ({
+      id: d.id,
+      companyCnpj,
+      docType: d.docType,
+      chNfe: d.chNfe,
+      tpEvento: d.tpEvento,
+      nSeqEvento: d.nSeqEvento,
+      storageKey: d.storageKey,
+    }));
   }
 }

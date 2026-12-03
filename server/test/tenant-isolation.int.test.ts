@@ -117,6 +117,13 @@ const CASES: IsolationCase[] = [
   },
   {
     method: 'POST',
+    route: '/api/xml-manager/documents/export',
+    url: () => '/api/xml-manager/documents/export',
+    payload: (s) => ({ ids: [s.documentId] }),
+    minRole: 'member',
+  },
+  {
+    method: 'POST',
     route: '/api/xml-manager/companies/:id/lookups/access-key',
     url: (s) => `/api/xml-manager/companies/${s.companyId}/lookups/access-key`,
     payload: () => ({ chNFe: FIXTURE_CH_NFE }),

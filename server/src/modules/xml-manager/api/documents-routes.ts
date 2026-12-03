@@ -71,6 +71,32 @@ export async function registerDocumentRoutes(
 ): Promise<void> {
   const repo = new DocumentRepo(deps.db);
 
+  const exportFilterSchema = documentQuerySchema.omit({ page: true, pageSize: true });
+  const exportBody = z.object({
+    ids: z.array(z.uuid()).min(1).max(5000).optional(),
+    filter: exportFilterSchema.optional(),
+  });
+
+  app.post('/documents/export', { schema: { body: exportBody } }, async (request, reply) => {
+    const { tenantId } = requireCustomer(request);
+    const body = request.body as z.infer<typeof exportBody>;
+    if ((body.ids === undefined) === (body.filter === undefined)) {
+      throw new AppError('VALIDATION_FAILED', msg('export.selectionRequired'), 400);
+    }
+    let sel: { ids?: string[]; filter?: DocumentFilter };
+    if (body.ids) sel = { ids: body.ids };
+    else {
+      const f = body.filter!;
+      if (f.companyId) await getCompanyForTenant(deps.db, tenantId, f.companyId);
+      sel = { filter: toDocumentFilter({ ...f, page: 1, pageSize: 1 }) };
+    }
+    const { fileName, stream } = await s.exporter.createZip(tenantId, sel);
+    return reply
+      .header('content-type', 'application/zip')
+      .header('content-disposition', `attachment; filename="${fileName}"`)
+      .send(stream);
+  });
+
   app.get('/documents', { schema: { querystring: documentQuerySchema } }, async (request) => {
     const { tenantId } = requireCustomer(request);
     const q = request.query as z.infer<typeof documentQuerySchema>; // already parsed by the validator
