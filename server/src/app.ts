@@ -3,6 +3,7 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import { registerAuth } from './shared/auth/auth-plugin.js';
 import { registerAuthRoutes } from './shared/auth/routes.js';
 import { registerNotificationRoutes } from './shared/notifications/routes.js';
+import { registerSettingsRoutes } from './shared/settings/routes.js';
 import { registerUserRoutes } from './shared/auth/users-routes.js';
 import { registerErrorHandler } from './shared/http/errors.js';
 import type { ModuleDefinition, ModuleDeps } from './shared/module.js';
@@ -35,6 +36,9 @@ export async function buildApp(
   await app.register(async (scope) => registerUserRoutes(scope, deps), { prefix: '/api/users' });
   await app.register(async (scope) => registerNotificationRoutes(scope, deps), {
     prefix: '/api/notifications',
+  });
+  await app.register(async (scope) => registerSettingsRoutes(scope, deps), {
+    prefix: '/api/settings',
   });
 
   app.get('/api/health', async () => ({ status: 'ok' }));
