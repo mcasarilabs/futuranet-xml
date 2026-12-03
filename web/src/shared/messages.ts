@@ -253,6 +253,19 @@ export const messages = {
   'manifestation.rejected': 'Rejeitada',
   'manifestation.failed': 'Falhou',
 
+  'lookupPage.title': 'Consulta por chave',
+  'lookupPage.subtitle': 'Consulte uma NF-e na SEFAZ pela chave de acesso (consChNFe)',
+  'lookupPage.cardTitle': 'Consultar NF-e pela chave de acesso',
+  'lookupPage.quota': 'Consultas pontuais na última hora: {used} / {limit}',
+  'lookupPage.quotaHelp':
+    'A SEFAZ permite até 18 consultas por chave ou NSU por hora para cada CNPJ. A recuperação automática usa no máximo 15.',
+  'lookupPage.locked': 'Consultas bloqueadas pela SEFAZ. Nova consulta em {countdown}.',
+  'lookupPage.backoff': 'SEFAZ indisponível. Nova tentativa em {countdown}.',
+  'lookupPage.quotaExceeded':
+    'Limite de consultas da última hora atingido. Nova consulta em {countdown}.',
+  'lookupPage.paused': 'Sincronização pausada para este CNPJ. Consultas indisponíveis.',
+  'lookupPage.selectCompany': 'Selecione um CNPJ no menu lateral para consultar por chave.',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
