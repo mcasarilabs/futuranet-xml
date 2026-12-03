@@ -6,7 +6,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { apiGet, apiSend, apiUpload, type ApiError } from '../../shared/api/client';
+import { apiDownload, apiGet, apiSend, apiUpload, type ApiError } from '../../shared/api/client';
 import { t } from '../../shared/messages';
 import { useToast } from '../../shared/ui/Toast';
 import type {
@@ -14,6 +14,7 @@ import type {
   CienciaRequestResult,
   DashboardCompanyRow,
   DashboardView,
+  DocumentDetail,
   DocumentListItem,
   Paged,
   ImportResult,
@@ -197,4 +198,16 @@ export function useDocuments(
     enabled,
     placeholderData: keepPreviousData,
   });
+}
+
+export function useDocument(id: string | null): UseQueryResult<DocumentDetail, ApiError> {
+  return useQuery<DocumentDetail, ApiError>({
+    queryKey: ['document', id],
+    queryFn: () => apiGet<DocumentDetail>(`/xml-manager/documents/${id}`),
+    enabled: id !== null,
+  });
+}
+
+export function exportDocumentsZip(ids: string[]): Promise<void> {
+  return apiDownload('/xml-manager/documents/export', { ids }, 'xmls.zip');
 }

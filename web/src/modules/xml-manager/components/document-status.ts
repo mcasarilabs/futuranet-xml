@@ -1,4 +1,9 @@
-import type { DocumentListItem } from '../../../shared/api/types';
+import type {
+  CienciaStatus,
+  DocSource,
+  DocType,
+  DocumentListItem,
+} from '../../../shared/api/types';
 import { formatDocumentNumber } from '../../../shared/format';
 import { t } from '../../../shared/messages';
 import type { BadgeVariant } from '../../../shared/ui/Badge';
@@ -42,4 +47,51 @@ export function canRequestCiencia(d: DocumentListItem): boolean {
       d.cienciaStatus === 'REJECTED' ||
       d.cienciaStatus === 'FAILED')
   );
+}
+
+export function docTypeLabel(type: DocType): string {
+  switch (type) {
+    case 'RES_NFE':
+      return t('docType.resNfe');
+    case 'PROC_NFE':
+      return t('docType.procNfe');
+    case 'RES_EVENTO':
+      return t('docType.resEvento');
+    case 'PROC_EVENTO':
+      return t('docType.procEvento');
+    case 'UNKNOWN':
+      return t('docType.unknown');
+  }
+}
+
+export function sourceLabel(source: DocSource): string {
+  switch (source) {
+    case 'DIST_NSU':
+      return t('source.distNsu');
+    case 'CONS_NSU':
+      return t('source.consNsu');
+    case 'CONS_CH_NFE':
+      return t('source.consChNfe');
+    case 'IMPORT':
+      return t('source.import');
+  }
+}
+
+export function manifestationLabel(status: CienciaStatus | null): string {
+  switch (status) {
+    case null:
+      return t('manifestation.none');
+    case 'PENDING':
+      return t('manifestation.pending');
+    case 'SENT':
+      return t('manifestation.sent');
+    case 'REGISTERED':
+      return t('manifestation.registered');
+    case 'DUPLICATE':
+      return t('manifestation.duplicate');
+    case 'REJECTED':
+      return t('manifestation.rejected');
+    case 'FAILED':
+      return t('manifestation.failed');
+  }
 }
