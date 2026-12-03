@@ -41,6 +41,7 @@ export const serverMessages = {
     'Não foi possível comunicar com a SEFAZ. Tente novamente em alguns minutos.',
   'lookup.notFound137': 'Nenhuma NF-e encontrada na SEFAZ para esta chave de acesso.',
   'lookup.rejected': 'A SEFAZ não retornou o documento: {xMotivo} (código {cStat}).',
+  'period.invalid': 'O período informado é inválido.',
   'auth.invalidCredentials': 'E-mail ou senha inválidos.',
   'http.unsupportedContentType': 'Formato de requisição não suportado. Envie os dados em JSON.',
   'errors.conflict': 'A operação conflita com o estado atual do registro.',

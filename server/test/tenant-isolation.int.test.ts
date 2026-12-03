@@ -86,6 +86,12 @@ const CASES: IsolationCase[] = [
     minRole: 'member',
   },
   {
+    method: 'GET',
+    route: '/api/xml-manager/sefaz-requests',
+    url: (s) => `/api/xml-manager/sefaz-requests?companyId=${s.companyId}`,
+    minRole: 'member',
+  },
+  {
     method: 'POST',
     route: '/api/xml-manager/companies/:id/lookups/access-key',
     url: (s) => `/api/xml-manager/companies/${s.companyId}/lookups/access-key`,
