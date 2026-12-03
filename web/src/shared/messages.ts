@@ -196,6 +196,9 @@ export const messages = {
     'Importação concluída: {imported} importados, {duplicates} duplicados, {skipped} ignorados.',
   'import.skippedItem': '{fileName} — {message}',
 
+  'dashboard.title': 'Painel de Gestão XML',
+  'dashboard.subtitle': 'Visão consolidada de notas recebidas, manifestação e sincronização SEFAZ',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
