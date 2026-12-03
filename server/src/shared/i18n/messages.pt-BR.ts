@@ -22,6 +22,9 @@ export const serverMessages = {
     'O certificado não contém CNPJ ou CPF do titular (padrão ICP-Brasil).',
   'errors.certificate.expired': 'O certificado está vencido desde {validTo}.',
   'errors.certificate.missing': 'Nenhum certificado digital vinculado a este CNPJ.',
+  'syncAdmin.invalidStatus': 'Esta ação não está disponível no status atual da sincronização.',
+  'syncAdmin.gapTooLargeNeedsDecision':
+    'A lacuna de NSUs é grande demais: use "Aceitar lacuna" ou "Ressincronizar".',
   'recovery.discardedByResync': 'Descartado por ressincronização manual',
   'notification.CERT_EXPIRING_30':
     'O certificado digital {commonName} vence em 30 dias ({validTo}).',
