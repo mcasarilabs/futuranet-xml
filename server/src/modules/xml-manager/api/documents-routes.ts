@@ -1,0 +1,88 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { requireCustomer } from '../../../shared/auth/auth-plugin.js';
+import { getCompanyForTenant } from '../../../shared/companies/company-service.js';
+import { AppError } from '../../../shared/http/errors.js';
+import { msg } from '../../../shared/i18n/messages.pt-BR.js';
+import type { ModuleDeps } from '../../../shared/module.js';
+import type { XmlManagerApiServices } from '../application/container.js';
+import { DOC_TYPES } from '../domain/document-types.js';
+import { dayRangeSaoPaulo, isValidPeriod } from '../domain/period.js';
+import { DocumentRepo, type DocumentFilter } from '../infra/document-repo.js';
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const documentQuerySchema = z.object({
+  companyId: z.uuid().optional(),
+  from: day.optional(),
+  to: day.optional(),
+  chNFe: z
+    .string()
+    .regex(/^\d{44}$/)
+    .optional(),
+  emitter: z.string().min(1).max(100).optional(),
+  docType: z
+    .string()
+    .transform((v) => v.split(','))
+    .pipe(z.array(z.enum(DOC_TYPES)).min(1))
+    .optional(),
+  cSitNFe: z.coerce
+    .number()
+    .pipe(z.union([z.literal(1), z.literal(2), z.literal(3)]))
+    .optional(),
+  cienciaStatus: z
+    .enum(['PENDING', 'SENT', 'REGISTERED', 'DUPLICATE', 'REJECTED', 'FAILED', 'NONE'])
+    .optional(),
+  includeSuperseded: z.enum(['true', 'false']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export function toDocumentFilter(q: z.infer<typeof documentQuerySchema>): DocumentFilter {
+  if (q.from !== undefined && q.to !== undefined && !isValidPeriod(q.from, q.to)) {
+    throw new AppError('VALIDATION_FAILED', msg('period.invalid'), 400);
+  }
+  if (
+    (q.from !== undefined && !isValidPeriod(q.from, q.from)) ||
+    (q.to !== undefined && !isValidPeriod(q.to, q.to))
+  ) {
+    throw new AppError('VALIDATION_FAILED', msg('period.invalid'), 400);
+  }
+  const f: DocumentFilter = {
+    companyId: q.companyId,
+    chNFe: q.chNFe,
+    emitter: q.emitter,
+    docTypes: q.docType,
+    cSitNfe: q.cSitNFe,
+    cienciaStatus: q.cienciaStatus,
+    includeSuperseded: q.includeSuperseded === 'true',
+  };
+  if (q.from !== undefined) f.from = dayRangeSaoPaulo(q.from, q.from).from;
+  if (q.to !== undefined) f.to = dayRangeSaoPaulo(q.to, q.to).to;
+  return f;
+}
+
+const idParams = z.object({ id: z.uuid() });
+
+export async function registerDocumentRoutes(
+  app: FastifyInstance,
+  deps: ModuleDeps,
+  _s: XmlManagerApiServices,
+): Promise<void> {
+  const repo = new DocumentRepo(deps.db);
+
+  app.get('/documents', { schema: { querystring: documentQuerySchema } }, async (request) => {
+    const { tenantId } = requireCustomer(request);
+    const q = request.query as z.infer<typeof documentQuerySchema>; // already parsed by the validator
+    if (q.companyId) await getCompanyForTenant(deps.db, tenantId, q.companyId);
+    const { items, total } = await repo.search(tenantId, toDocumentFilter(q), q.page, q.pageSize);
+    return { items, page: q.page, pageSize: q.pageSize, total };
+  });
+
+  app.get('/documents/:id', { schema: { params: idParams } }, async (request) => {
+    const { tenantId } = requireCustomer(request);
+    const detail = await repo.getDetail(tenantId, idParams.parse(request.params).id);
+    if (!detail) throw new AppError('NOT_FOUND', msg('documents.notFound'), 404);
+    return detail;
+  });
+}

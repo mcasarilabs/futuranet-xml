@@ -3,7 +3,12 @@ import { NotificationService } from '../src/shared/notifications/notification-se
 import { buildTestApp, signIn, type TestApp } from './support/http.js';
 import { resetDb } from './support/db.js';
 import { FIXTURE_CH_NFE, sefazResponseFixture } from './support/fixtures.js';
-import { createCertificate, createCompany, createSyncState } from './support/factories.js';
+import {
+  createCertificate,
+  createCompany,
+  createStoredDocument,
+  createSyncState,
+} from './support/factories.js';
 
 /** Resources owned by tenant A. Later tasks add fields here and create them in beforeAll. */
 interface Seed {
@@ -11,6 +16,7 @@ interface Seed {
   userId: string;
   notificationId: string;
   spareCertificateId: string;
+  documentId: string;
 }
 
 interface IsolationCase {
@@ -92,6 +98,18 @@ const CASES: IsolationCase[] = [
     minRole: 'member',
   },
   {
+    method: 'GET',
+    route: '/api/xml-manager/documents',
+    url: (s) => `/api/xml-manager/documents?companyId=${s.companyId}`,
+    minRole: 'member',
+  },
+  {
+    method: 'GET',
+    route: '/api/xml-manager/documents/:id',
+    url: (s) => `/api/xml-manager/documents/${s.documentId}`,
+    minRole: 'member',
+  },
+  {
     method: 'POST',
     route: '/api/xml-manager/companies/:id/lookups/access-key',
     url: (s) => `/api/xml-manager/companies/${s.companyId}/lookups/access-key`,
@@ -133,7 +151,26 @@ beforeAll(async () => {
   const spareCertificateId = (
     await createCertificate(t.db, adminA.tenantId!, { cnpjBase: '98765432' })
   ).id;
-  seed = { companyId: company.id, userId: memberA.user.id, notificationId, spareCertificateId };
+  const documentId = (
+    await createStoredDocument(
+      t.db,
+      { tenantId: adminA.tenantId!, companyId: company.id },
+      {
+        docType: 'RES_NFE',
+        chNfe: '35261198765432000198550010000007771876543213',
+        cSitNfe: 1,
+      },
+      t.storage,
+      '<resNFe/>',
+    )
+  ).id;
+  seed = {
+    companyId: company.id,
+    userId: memberA.user.id,
+    notificationId,
+    spareCertificateId,
+    documentId,
+  };
   Object.assign(cookies, {
     adminA: adminA.cookie,
     memberA: memberA.cookie,
