@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NotificationService } from '../src/shared/notifications/notification-service.js';
 import { buildTestApp, signIn, type TestApp } from './support/http.js';
 import { resetDb } from './support/db.js';
+import { FIXTURE_CH_NFE, sefazResponseFixture } from './support/fixtures.js';
 import { createCertificate, createCompany, createSyncState } from './support/factories.js';
 
 /** Resources owned by tenant A. Later tasks add fields here and create them in beforeAll. */
@@ -86,6 +87,13 @@ const CASES: IsolationCase[] = [
   },
   {
     method: 'POST',
+    route: '/api/xml-manager/companies/:id/lookups/access-key',
+    url: (s) => `/api/xml-manager/companies/${s.companyId}/lookups/access-key`,
+    payload: () => ({ chNFe: FIXTURE_CH_NFE }),
+    minRole: 'member',
+  },
+  {
+    method: 'POST',
     route: '/api/notifications/:id/read',
     url: (s) => `/api/notifications/${s.notificationId}/read`,
     minRole: 'member',
@@ -108,6 +116,7 @@ beforeAll(async () => {
   const memberA = await signIn(t, { role: 'member', tenantId: adminA.tenantId! });
   const adminB = await signIn(t, { role: 'admin' });
   const platform = await signIn(t, { kind: 'PLATFORM' });
+  t.transport.enqueue(sefazResponseFixture('ret-cons-nsu-137.xml'));
   const company = await createCompany(t.db, adminA.tenantId!);
   await createSyncState(t.db, company);
   const notificationId = await new NotificationService(t.db, t.clock).create(adminA.tenantId!, {

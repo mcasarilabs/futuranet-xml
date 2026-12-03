@@ -1,4 +1,5 @@
 import type { ModuleDefinition } from '../../shared/module.js';
+import { registerLookupRoutes } from './api/lookup-routes.js';
 import { registerRecoveryRoutes } from './api/recovery-routes.js';
 import { registerSyncRoutes } from './api/sync-routes.js';
 import { buildXmlManagerApiServices, type XmlManagerOverrides } from './application/container.js';
@@ -14,6 +15,7 @@ export function createXmlManagerModule(overrides: XmlManagerOverrides = {}): Mod
       const services = buildXmlManagerApiServices(deps, overrides);
       await registerSyncRoutes(app, deps, services);
       await registerRecoveryRoutes(app, deps, services);
+      await registerLookupRoutes(app, deps, services);
     },
     jobs: [xmlManagerWorkerJob],
   };
