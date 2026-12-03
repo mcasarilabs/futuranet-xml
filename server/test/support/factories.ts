@@ -40,6 +40,7 @@ export async function createTenant(
 export async function createCertificate(
   db: Database,
   tenantId: string,
+  o?: Partial<typeof certificates.$inferInsert>,
 ): Promise<{ id: string; fingerprint: string }> {
   const parsed = parsePfx(TEST_PFX, TEST_PFX_PASSWORD);
   const [existing] = await db
@@ -51,7 +52,7 @@ export async function createCertificate(
         eq(certificates.fingerprintSha256, parsed.fingerprintSha256),
       ),
     );
-  if (existing) return { id: existing.id, fingerprint: parsed.fingerprintSha256 };
+  if (existing && !o) return { id: existing.id, fingerprint: parsed.fingerprintSha256 };
   const [row] = await db
     .insert(certificates)
     .values({
@@ -67,9 +68,11 @@ export async function createCertificate(
       pfxEncrypted: encryptSecret(TEST_PFX, TEST_ENCRYPTION_KEY),
       passwordEncrypted: encryptSecret(Buffer.from(TEST_PFX_PASSWORD, 'utf8'), TEST_ENCRYPTION_KEY),
       keyVersion: 1,
+      ...(o && !o.fingerprintSha256 ? { fingerprintSha256: randomBytes(32).toString('hex') } : {}),
+      ...o,
     })
-    .returning({ id: certificates.id });
-  return { id: row!.id, fingerprint: parsed.fingerprintSha256 };
+    .returning({ id: certificates.id, fingerprint: certificates.fingerprintSha256 });
+  return { id: row!.id, fingerprint: row!.fingerprint };
 }
 
 /**

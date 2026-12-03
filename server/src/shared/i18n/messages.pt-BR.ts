@@ -19,6 +19,15 @@ export const serverMessages = {
   'registry.serproNotConfigured':
     'A consulta pela Serpro ainda não está configurada. Preencha os dados manualmente.',
   'companies.invalidCnpj': 'CNPJ inválido. Verifique os 14 dígitos.',
+  'companies.notFound': 'Empresa não encontrada.',
+  'companies.invalidUf': 'UF inválida.',
+  'companies.invalidInitialNsu': 'O NSU inicial deve ser um número inteiro maior ou igual a zero.',
+  'companies.duplicate': 'Este CNPJ já está cadastrado neste ambiente.',
+  'certificates.notFound': 'Certificado não encontrado.',
+  'certificates.mismatch':
+    'O certificado selecionado não pertence à raiz deste CNPJ. Selecione o certificado da empresa.',
+  'certificates.pfNotSupported':
+    'Certificados de pessoa física (CPF) ainda não podem ser vinculados a empresas.',
   'auth.invalidCredentials': 'E-mail ou senha inválidos.',
   'http.unsupportedContentType': 'Formato de requisição não suportado. Envie os dados em JSON.',
   'errors.conflict': 'A operação conflita com o estado atual do registro.',
