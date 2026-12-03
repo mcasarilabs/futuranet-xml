@@ -1,11 +1,20 @@
 import type { ModuleDefinition } from '../../shared/module.js';
+import { registerSyncRoutes } from './api/sync-routes.js';
+import { buildXmlManagerApiServices, type XmlManagerOverrides } from './application/container.js';
 import { xmlManagerWorkerJob } from './jobs/scheduler.js';
 
+export type { XmlManagerOverrides } from './application/container.js';
+
 /** Public entry of the xml-manager module. Other modules may import only this file. */
-export const xmlManagerModule: ModuleDefinition = {
-  name: 'xml-manager',
-  async registerRoutes() {
-    // Routes are added by the implementation plan (Milestone 4).
-  },
-  jobs: [xmlManagerWorkerJob],
-};
+export function createXmlManagerModule(overrides: XmlManagerOverrides = {}): ModuleDefinition {
+  return {
+    name: 'xml-manager',
+    async registerRoutes(app, deps) {
+      const services = buildXmlManagerApiServices(deps, overrides);
+      await registerSyncRoutes(app, deps, services);
+    },
+    jobs: [xmlManagerWorkerJob],
+  };
+}
+
+export const xmlManagerModule: ModuleDefinition = createXmlManagerModule();

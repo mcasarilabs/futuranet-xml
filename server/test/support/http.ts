@@ -14,6 +14,9 @@ import type { UserKind, UserRole } from '../../src/shared/auth/session-service.j
 import { closeTestDb, testConfig, testDeps } from './db.js';
 import { FakeClock } from './fake-clock.js';
 import { createTenant } from './factories.js';
+import { createXmlManagerModule } from '../../src/modules/xml-manager/index.js';
+import { FsXmlStorage, type XmlStorage } from '../../src/modules/xml-manager/infra/xml-storage.js';
+import { FakeSefazTransport } from './fake-sefaz-transport.js';
 import { FakeRegistryProvider } from './registry-fixtures.js';
 
 export interface TestApp {
@@ -25,6 +28,8 @@ export interface TestApp {
   deps: ModuleDeps;
   routes: string[];
   registry: FakeRegistryProvider;
+  transport: FakeSefazTransport;
+  storage: XmlStorage;
   close(): Promise<void>;
 }
 
@@ -35,8 +40,11 @@ export async function buildTestApp(opts: { config?: Partial<AppConfig> } = {}): 
   const deps = testDeps({ config, clock });
   const routes: string[] = [];
   const registry = new FakeRegistryProvider();
+  const transport = new FakeSefazTransport();
+  const storage = new FsXmlStorage(xmlDir);
   const app = await buildApp(deps, {
     registryProvider: registry,
+    modules: [createXmlManagerModule({ transport, storage })],
     onRoute: (r) => routes.push(`${r.method} ${r.url}`),
   });
   return {
@@ -48,6 +56,8 @@ export async function buildTestApp(opts: { config?: Partial<AppConfig> } = {}): 
     deps,
     routes,
     registry,
+    transport,
+    storage,
     async close() {
       await app.close();
       rmSync(xmlDir, { recursive: true, force: true });
