@@ -165,6 +165,22 @@ export const messages = {
   'pauseReason.gapTooLarge': 'Lacuna grande demais para recuperação automática',
   'pauseReason.unknown': 'Motivo: {code}',
 
+  'dashboard.latest.title': 'Últimos XMLs Capturados',
+  'dashboard.latest.viewAll': 'Ver todos',
+  'dashboard.latest.empty': 'Nenhum XML capturado no período.',
+  'documents.col.document': 'Documento',
+  'documents.col.emitter': 'Emitente',
+  'documents.col.value': 'Valor',
+  'documents.col.status': 'Status SEFAZ',
+  'documents.col.dateTime': 'Data/Hora',
+  'documents.col.actions': 'Ações',
+  'documents.download': 'Baixar XML',
+  'documents.downloadOf': 'Baixar XML de {document}',
+  'documents.ciencia': 'Dar ciência',
+  'documents.cienciaOf': 'Dar ciência em {document}',
+  'ciencia.enqueued': 'Ciência solicitada. Será enviada à SEFAZ em instantes.',
+  'ciencia.alreadyRequested': 'A ciência desta nota já foi solicitada.',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',

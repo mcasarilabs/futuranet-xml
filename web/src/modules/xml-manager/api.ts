@@ -6,8 +6,11 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { apiGet, apiSend, type ApiError } from '../../shared/api/client';
+import { t } from '../../shared/messages';
+import { useToast } from '../../shared/ui/Toast';
 import type {
   AccessKeyLookupResult,
+  CienciaRequestResult,
   DashboardCompanyRow,
   DashboardView,
   SyncStateView,
@@ -102,6 +105,30 @@ export function useSyncAction(
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['sync-state', companyId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
+    },
+  });
+}
+
+export const documentXmlUrl = (id: string): string => `/api/xml-manager/documents/${id}/xml`;
+
+export function useRequestCiencia(): UseMutationResult<CienciaRequestResult, ApiError, string> {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation<CienciaRequestResult, ApiError, string>({
+    mutationFn: (documentId) =>
+      apiSend<CienciaRequestResult>('POST', `/xml-manager/documents/${documentId}/ciencia`),
+    onSuccess: (result) => {
+      toast.show(
+        result.status === 'ENQUEUED' ? t('ciencia.enqueued') : t('ciencia.alreadyRequested'),
+      );
+    },
+    onError: (err) => toast.show(err.message, 'error'),
+    onSettled: async (_result, _error, documentId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['documents'] }),
+        queryClient.invalidateQueries({ queryKey: ['document', documentId] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
       ]);
     },
