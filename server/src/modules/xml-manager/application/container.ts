@@ -1,6 +1,7 @@
 import type { ModuleDeps } from '../../../shared/module.js';
 import type { XmlStorage } from '../infra/xml-storage.js';
 import type { SefazTransport } from '../sefaz/transport.js';
+import { DashboardService } from './dashboard-service.js';
 import { ExportService } from './export-service.js';
 import { ImportService } from './import-service.js';
 import { LookupService } from './lookup-service.js';
@@ -20,6 +21,7 @@ export interface XmlManagerApiServices extends XmlManagerServices {
   importer: ImportService;
   lookup: LookupService;
   exporter: ExportService;
+  dashboard: DashboardService;
   importMaxBytes: number;
 }
 
@@ -44,6 +46,7 @@ export function buildXmlManagerApiServices(
       ingestion: base.ingestion,
       logger,
     }),
+    dashboard: new DashboardService({ db, clock }),
     exporter: new ExportService({ db, storage: base.storage, clock, logger }),
     importMaxBytes: importMaxBytes ?? DEFAULT_IMPORT_MAX_BYTES,
   };
