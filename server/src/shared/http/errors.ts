@@ -1,4 +1,4 @@
-import type { FastifyError, FastifyInstance } from 'fastify';
+import type { FastifyError, FastifyInstance, RouteHandlerMethod } from 'fastify';
 import { msg } from '../i18n/messages.pt-BR.js';
 
 export type ErrorCode =
@@ -43,7 +43,10 @@ function envelope(
 }
 
 /** Installs the JSON error envelope `{ error: { code, message, details? } }` and the 404 handler. */
-export function registerErrorHandler(app: FastifyInstance): void {
+export function registerErrorHandler(
+  app: FastifyInstance,
+  options: { notFoundHandler?: RouteHandlerMethod } = {},
+): void {
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error instanceof AppError) {
       return reply.status(error.status).send(envelope(error.code, error.message, error.details));
@@ -65,7 +68,8 @@ export function registerErrorHandler(app: FastifyInstance): void {
     return reply.status(500).send(envelope('INTERNAL', msg('errors.internal')));
   });
 
-  app.setNotFoundHandler((_request, reply) =>
-    reply.status(404).send(envelope('NOT_FOUND', msg('errors.notFound'))),
+  app.setNotFoundHandler(
+    options.notFoundHandler ??
+      ((_request, reply) => reply.status(404).send(envelope('NOT_FOUND', msg('errors.notFound')))),
   );
 }

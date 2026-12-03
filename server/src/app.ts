@@ -8,9 +8,13 @@ import {
   type CompanyRegistryProvider,
 } from './shared/companies/cnpj-registry.js';
 import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { registerCertificateRoutes, registerCompanyRoutes } from './shared/companies/routes.js';
 import { registerSettingsRoutes } from './shared/settings/routes.js';
 import { registerUserRoutes } from './shared/auth/users-routes.js';
+import { msg } from './shared/i18n/messages.pt-BR.js';
 import { registerErrorHandler } from './shared/http/errors.js';
 import type { ModuleDefinition, ModuleDeps } from './shared/module.js';
 import { modules as registeredModules } from './modules/registry.js';
@@ -20,6 +24,8 @@ export interface BuildAppOptions {
   modules?: readonly ModuleDefinition[];
   registryProvider?: CompanyRegistryProvider;
   onRoute?: (r: { method: string; url: string }) => void;
+  /** Built SPA (`web/dist`). When it has an index.html it is served with a history fallback. */
+  webDistDir?: string;
 }
 
 /** Builds the HTTP application without listening, so tests can use `app.inject`. */
@@ -36,7 +42,19 @@ export async function buildApp(
   }
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
-  registerErrorHandler(app);
+  const webDistDir = options.webDistDir;
+  const hasWeb = webDistDir !== undefined && existsSync(join(webDistDir, 'index.html'));
+  registerErrorHandler(app, {
+    notFoundHandler: (request, reply) => {
+      const isApi = request.url.startsWith('/api/') || request.url === '/api';
+      if (!hasWeb || isApi || request.method !== 'GET') {
+        return reply
+          .status(404)
+          .send({ error: { code: 'NOT_FOUND', message: msg('errors.notFound') } });
+      }
+      return reply.header('cache-control', 'no-cache').sendFile('index.html');
+    },
+  });
   await registerAuth(app, deps);
 
   await app.register(async (scope) => registerAuthRoutes(scope, deps), { prefix: '/api/auth' });
@@ -60,6 +78,10 @@ export async function buildApp(
   });
 
   app.get('/api/health', async () => ({ status: 'ok' }));
+
+  if (hasWeb) {
+    await app.register(fastifyStatic, { root: webDistDir, wildcard: false });
+  }
 
   for (const mod of options.modules ?? registeredModules) {
     await app.register(async (scope) => mod.registerRoutes(scope, deps), {

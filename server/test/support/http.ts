@@ -34,7 +34,7 @@ export interface TestApp {
 }
 
 export async function buildTestApp(
-  opts: { config?: Partial<AppConfig>; importMaxBytes?: number } = {},
+  opts: { config?: Partial<AppConfig>; importMaxBytes?: number; webDistDir?: string } = {},
 ): Promise<TestApp> {
   const xmlDir = mkdtempSync(join(tmpdir(), 'gx-xml-'));
   const config = testConfig({ xmlStorageDir: xmlDir, ...opts.config });
@@ -46,6 +46,7 @@ export async function buildTestApp(
   const storage = new FsXmlStorage(xmlDir);
   const app = await buildApp(deps, {
     registryProvider: registry,
+    webDistDir: opts.webDistDir,
     modules: [createXmlManagerModule({ transport, storage, importMaxBytes: opts.importMaxBytes })],
     onRoute: (r) => routes.push(`${r.method} ${r.url}`),
   });
