@@ -80,8 +80,15 @@ export class GapRecoveryService {
         service: 'DIST',
         body,
       });
-      // Rejections and transport failures are handled in M3-T7/T8; until then they stop the run.
-      if (!outcome.ok || 'transportError' in outcome) return { processed, stoppedBy: 'ERROR' };
+      if (!outcome.ok) {
+        // The gateway refused before any HTTP call: nothing to record, nothing consumed.
+        const reason = outcome.rejection.reason;
+        const stoppedBy: GapRecoveryStop =
+          reason === 'QUOTA_EXCEEDED' ? 'QUOTA' : reason === 'COMPANY_LOCKED' ? 'LOCK' : 'ERROR';
+        return { processed, stoppedBy };
+      }
+      // Transport failures are handled in M3-T8; until then they stop the run.
+      if ('transportError' in outcome) return { processed, stoppedBy: 'ERROR' };
       processed++;
 
       const ret = parseRetDistDFeInt(extractSoapResult(outcome.response.body, 'retDistDFeInt'));
@@ -100,10 +107,10 @@ export class GapRecoveryService {
       });
 
       const res = { cStat: ret.cStat, xMotivo: ret.xMotivo };
+      const cls = classifyDistCStat(ret.cStat);
       let ingestResult: IngestResult | undefined;
       await db.transaction(async (tx) => {
         const queue = new RecoveryQueueRepo(tx);
-        const cls = classifyDistCStat(ret.cStat);
         if (cls === 'DOCS_FOUND' && docs.length > 0) {
           ingestResult = await ingestion.ingest(
             tx,
@@ -135,6 +142,8 @@ export class GapRecoveryService {
         maxNsu: ret.maxNsu,
         docCount: ret.docs.length,
       });
+      // 656: the state machine locked the company (item stays PENDING); stop sending anything.
+      if (cls === 'IMPROPER_CONSUMPTION') return { processed, stoppedBy: 'LOCK' };
     }
   }
 }
