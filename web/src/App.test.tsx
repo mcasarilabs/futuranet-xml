@@ -57,4 +57,11 @@ describe('App', () => {
     renderApp('/companies');
     expect(await screen.findByRole('heading', { level: 1, name: 'Empresas' })).toBeInTheDocument();
   });
+  it('mounts the Certificados page at /certificates', async () => {
+    mockShellApi({ 'GET /api/certificates': { items: [] } });
+    renderApp('/certificates');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Certificados' }),
+    ).toBeInTheDocument();
+  });
 });
