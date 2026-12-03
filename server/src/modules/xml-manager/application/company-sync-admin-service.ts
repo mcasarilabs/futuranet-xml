@@ -68,6 +68,23 @@ export class CompanySyncAdminService {
     );
   }
 
+  /** Accepts a GAP_TOO_LARGE pause: the whole gap is enqueued and recovery starts (or waits for the lock). */
+  async acceptLargeGap(tenantId: string, companyId: string): Promise<SyncState> {
+    return this.run(
+      { tenantId, companyId },
+      { kind: 'ADMIN_ACCEPT_LARGE_GAP' },
+      async (_tx, state) => {
+        if (
+          state.status !== 'PAUSED_AUDIT' ||
+          state.pauseReason !== 'GAP_TOO_LARGE' ||
+          state.recoveryTargetNsu === null
+        ) {
+          throw new AppError('CONFLICT', msg('syncAdmin.invalidStatus'), 409);
+        }
+      },
+    );
+  }
+
   /**
    * One transaction: lock the row (this is also the tenant ownership check, 404 otherwise), run
    * `guard`, apply the event and persist. Pending queue items turn an ACTIVE result into
