@@ -28,6 +28,25 @@ const CASES: IsolationCase[] = [
     minRole: 'admin',
   },
   {
+    method: 'GET',
+    route: '/api/companies/:id',
+    url: (s) => `/api/companies/${s.companyId}`,
+    minRole: 'member',
+  },
+  {
+    method: 'PATCH',
+    route: '/api/companies/:id',
+    url: (s) => `/api/companies/${s.companyId}`,
+    payload: () => ({ tradeName: 'Invasor' }),
+    minRole: 'admin',
+  },
+  {
+    method: 'POST',
+    route: '/api/companies/:id/refresh-registry',
+    url: (s) => `/api/companies/${s.companyId}/refresh-registry`,
+    minRole: 'admin',
+  },
+  {
     method: 'POST',
     route: '/api/notifications/:id/read',
     url: (s) => `/api/notifications/${s.notificationId}/read`,

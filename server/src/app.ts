@@ -3,6 +3,11 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import { registerAuth } from './shared/auth/auth-plugin.js';
 import { registerAuthRoutes } from './shared/auth/routes.js';
 import { registerNotificationRoutes } from './shared/notifications/routes.js';
+import {
+  createRegistryProvider,
+  type CompanyRegistryProvider,
+} from './shared/companies/cnpj-registry.js';
+import { registerCompanyRoutes } from './shared/companies/routes.js';
 import { registerSettingsRoutes } from './shared/settings/routes.js';
 import { registerUserRoutes } from './shared/auth/users-routes.js';
 import { registerErrorHandler } from './shared/http/errors.js';
@@ -12,6 +17,7 @@ import { modules as registeredModules } from './modules/registry.js';
 export interface BuildAppOptions {
   logger?: boolean;
   modules?: readonly ModuleDefinition[];
+  registryProvider?: CompanyRegistryProvider;
   onRoute?: (r: { method: string; url: string }) => void;
 }
 
@@ -39,6 +45,10 @@ export async function buildApp(
   });
   await app.register(async (scope) => registerSettingsRoutes(scope, deps), {
     prefix: '/api/settings',
+  });
+  const registry = options.registryProvider ?? createRegistryProvider(deps.config);
+  await app.register(async (scope) => registerCompanyRoutes(scope, deps, registry), {
+    prefix: '/api/companies',
   });
 
   app.get('/api/health', async () => ({ status: 'ok' }));

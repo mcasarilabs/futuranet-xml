@@ -14,6 +14,7 @@ import type { UserKind, UserRole } from '../../src/shared/auth/session-service.j
 import { closeTestDb, testConfig, testDeps } from './db.js';
 import { FakeClock } from './fake-clock.js';
 import { createTenant } from './factories.js';
+import { FakeRegistryProvider } from './registry-fixtures.js';
 
 export interface TestApp {
   app: FastifyInstance;
@@ -23,6 +24,7 @@ export interface TestApp {
   eventBus: EventBus;
   deps: ModuleDeps;
   routes: string[];
+  registry: FakeRegistryProvider;
   close(): Promise<void>;
 }
 
@@ -32,7 +34,11 @@ export async function buildTestApp(opts: { config?: Partial<AppConfig> } = {}): 
   const clock = new FakeClock();
   const deps = testDeps({ config, clock });
   const routes: string[] = [];
-  const app = await buildApp(deps, { onRoute: (r) => routes.push(`${r.method} ${r.url}`) });
+  const registry = new FakeRegistryProvider();
+  const app = await buildApp(deps, {
+    registryProvider: registry,
+    onRoute: (r) => routes.push(`${r.method} ${r.url}`),
+  });
   return {
     app,
     db: deps.db,
@@ -41,6 +47,7 @@ export async function buildTestApp(opts: { config?: Partial<AppConfig> } = {}): 
     eventBus: deps.eventBus,
     deps,
     routes,
+    registry,
     async close() {
       await app.close();
       rmSync(xmlDir, { recursive: true, force: true });
