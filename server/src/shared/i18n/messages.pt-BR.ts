@@ -28,6 +28,8 @@ export const serverMessages = {
     'O certificado selecionado não pertence à raiz deste CNPJ. Selecione o certificado da empresa.',
   'certificates.pfNotSupported':
     'Certificados de pessoa física (CPF) ainda não podem ser vinculados a empresas.',
+  'certificates.duplicate': 'Este certificado já foi enviado.',
+  'certificates.inUse': 'Este certificado está vinculado a empresas e não pode ser excluído.',
   'auth.invalidCredentials': 'E-mail ou senha inválidos.',
   'http.unsupportedContentType': 'Formato de requisição não suportado. Envie os dados em JSON.',
   'errors.conflict': 'A operação conflita com o estado atual do registro.',
