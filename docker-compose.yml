@@ -1,4 +1,4 @@
-# Local PostgreSQL 16 with two databases: gestorxml (dev) and gestorxml_test (tests).
+# Local PostgreSQL 16 (gestorxml, gestorxml_test) plus the app and worker for container deployments.
 services:
   db:
     image: postgres:16-alpine
@@ -14,5 +14,40 @@ services:
       test: ['CMD-SHELL', 'pg_isready -U postgres']
       interval: 5s
       retries: 10
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/gestorxml
+      XML_STORAGE_DIR: /data/xml
+      NODE_ENV: production
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ['3000:3000']
+    volumes:
+      - xmldata:/data/xml
+      - ./server/certs/icp-brasil:/repo/server/certs/icp-brasil:ro
+    command: sh -c 'node server/dist/shared/db/migrate.js && node server/dist/main-api.js'
+    restart: unless-stopped
+  # Exactly one worker replica: SEFAZ limits are enforced per CNPJ, never scale this service.
+  worker:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/gestorxml
+      XML_STORAGE_DIR: /data/xml
+      NODE_ENV: production
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
+    volumes:
+      - xmldata:/data/xml
+      - ./server/certs/icp-brasil:/repo/server/certs/icp-brasil:ro
+    command: node server/dist/main-worker.js
+    restart: unless-stopped
 volumes:
   pgdata:
+  xmldata:
