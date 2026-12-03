@@ -1,6 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { webModules } from './modules/registry';
-import { XM_PATHS, useXmlManagerShellStatus } from './modules/xml-manager';
+import { XM_PATHS, XmlImportExportSection, useXmlManagerShellStatus } from './modules/xml-manager';
 import { LoginPage } from './shared/auth/LoginPage';
 import { RequireAuth } from './shared/auth/RequireAuth';
 import { AppShell } from './shared/layout/AppShell';
@@ -10,6 +10,7 @@ import { CompanySelectionProvider } from './shared/selection/CompanySelectionPro
 import { PeriodProvider } from './shared/selection/PeriodProvider';
 import { CertificatesPage } from './shared/pages/CertificatesPage';
 import { CompaniesPage } from './shared/pages/CompaniesPage';
+import { SettingsPage } from './shared/pages/SettingsPage';
 import { EmptyState } from './shared/ui/EmptyState';
 
 const navGroups = [...webModules.map((m) => m.navGroup), ...coreNavGroups];
@@ -44,6 +45,7 @@ export const appRoutes: RouteObject[] = [
       ...webModules.flatMap((m) => m.routes),
       { path: '/companies', element: <CompaniesPage /> },
       { path: '/certificates', element: <CertificatesPage /> },
+      { path: '/settings', element: <SettingsPage sections={<XmlImportExportSection />} /> },
       { path: '*', element: <NotFound /> },
     ],
   },

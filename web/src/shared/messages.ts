@@ -392,6 +392,19 @@ export const messages = {
   'certificates.deleted': 'Certificado excluído.',
   'certificates.empty': 'Nenhum certificado enviado.',
 
+  'settings.title': 'Configurações',
+  'settings.subtitle': 'Preferências da empresa e importação/exportação de XMLs',
+  'settings.ciencia.title': 'Ciência da Operação',
+  'settings.ciencia.label': 'Ciência manual',
+  'settings.ciencia.help':
+    'Desligado (padrão): a Ciência da Operação é enviada automaticamente para cada NF-e autorizada recebida em resumo, para que a SEFAZ libere o XML completo. Ligado: nada é enviado automaticamente; use o botão "Dar ciência" em cada nota.',
+  'settings.saved': 'Configuração salva.',
+  'settings.adminOnly': 'Somente administradores podem alterar esta configuração.',
+  'settings.importExport.title': 'Importar e exportar XMLs',
+  'settings.export.help':
+    'Para exportar, selecione os documentos no Explorador de XML e clique em "Exportar ZIP" (até 5.000 arquivos por vez).',
+  'settings.export.link': 'Ir para o Explorador de XML',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',

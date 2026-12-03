@@ -64,4 +64,12 @@ describe('App', () => {
       await screen.findByRole('heading', { level: 1, name: 'Certificados' }),
     ).toBeInTheDocument();
   });
+  it('mounts Configurações with the xml-manager import/export section at /settings', async () => {
+    mockShellApi({ 'GET /api/settings': { manualCiencia: false } });
+    renderApp('/settings');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Configurações' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Importar e exportar XMLs' })).toBeInTheDocument();
+  });
 });
