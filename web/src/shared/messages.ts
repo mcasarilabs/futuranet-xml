@@ -117,6 +117,17 @@ export const messages = {
   'dashboard.chart.summary': '{count} documentos capturados no período',
   'dashboard.chart.empty': 'Nenhum documento capturado no período.',
 
+  'lookup.quick.title': 'Consulta Rápida por Chave',
+  'lookup.input.label': 'Chave de acesso',
+  'lookup.input.placeholder': '44 dígitos da chave de acesso',
+  'lookup.submit': 'Consultar',
+  'lookup.submitting': 'Consultando…',
+  'lookup.error.length': 'Informe os 44 dígitos da chave de acesso.',
+  'lookup.error.checkDigit': 'Chave de acesso inválida: dígito verificador não confere.',
+  'lookup.found': 'Documento encontrado e armazenado.',
+  'lookup.openDocument': 'Abrir no Explorador',
+  'lookup.selectCompany': 'Selecione um CNPJ no menu lateral para consultar.',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',

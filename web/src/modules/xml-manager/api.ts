@@ -1,6 +1,17 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { apiGet, type ApiError } from '../../shared/api/client';
-import type { DashboardCompanyRow, DashboardView, SyncStateView } from '../../shared/api/types';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+import { apiGet, apiSend, type ApiError } from '../../shared/api/client';
+import type {
+  AccessKeyLookupResult,
+  DashboardCompanyRow,
+  DashboardView,
+  SyncStateView,
+} from '../../shared/api/types';
 import {
   DEFAULT_SHELL_STATUS,
   type SefazLogDot,
@@ -51,4 +62,25 @@ export function useXmlManagerShellStatus(): ShellStatus {
     sefazLogDot: computeSefazLogDot(data.companies),
     sefazHealth: data.sefazHealth ?? null,
   };
+}
+
+export function useAccessKeyLookup(
+  companyId: string,
+): UseMutationResult<AccessKeyLookupResult, ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<AccessKeyLookupResult, ApiError, string>({
+    mutationFn: (chNFe) =>
+      apiSend<AccessKeyLookupResult>(
+        'POST',
+        `/xml-manager/companies/${companyId}/lookups/access-key`,
+        { chNFe },
+      ),
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['sync-state', companyId] }),
+        queryClient.invalidateQueries({ queryKey: ['documents'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
+    },
+  });
 }
