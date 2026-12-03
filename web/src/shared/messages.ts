@@ -97,6 +97,19 @@ export const messages = {
   'document.status.cienciaRegistered': 'Ciência registrada',
   'document.status.event': 'Evento',
 
+  'dashboard.kpi.received': 'XMLs Recebidos',
+  'dashboard.kpi.receivedChange': '{value} este mês',
+  'dashboard.kpi.totalValue': 'Valor Total Movimentado',
+  'dashboard.kpi.totalValueCaption': 'NF-e',
+  'dashboard.kpi.recovery': 'Fila de Recuperação',
+  'dashboard.kpi.recoveryPending': '{count} pendentes',
+  'dashboard.kpi.recoveryActive': 'Reprocessamento automático ativo',
+  'dashboard.kpi.recoveryNone': 'Nenhuma lacuna',
+  'dashboard.kpi.sync': 'Sincronização SEFAZ',
+  'dashboard.kpi.lastRead': 'Última leitura há {minutes} min',
+  'dashboard.kpi.lastReadNow': 'Última leitura há menos de 1 min',
+  'dashboard.kpi.noReads': 'Nenhuma leitura nas últimas 24 h',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
