@@ -31,6 +31,11 @@ export const serverMessages = {
   'certificates.duplicate': 'Este certificado já foi enviado.',
   'certificates.inUse': 'Este certificado está vinculado a empresas e não pode ser excluído.',
   'certificates.uploadMissing': 'Envie o arquivo do certificado (.pfx ou .p12) e a senha.',
+  'import.invalidXml': 'O arquivo não é um XML válido.',
+  'import.unsupportedType':
+    'Tipo de documento não suportado. Aceitos: NF-e (procNFe/nfeProc), resumo de NF-e (resNFe), resumo de evento (resEvento) e evento (procEventoNFe).',
+  'import.notXml': 'Apenas arquivos .xml ou .zip são aceitos.',
+  'import.invalidZip': 'O arquivo .zip está corrompido ou não pôde ser lido.',
   'auth.invalidCredentials': 'E-mail ou senha inválidos.',
   'http.unsupportedContentType': 'Formato de requisição não suportado. Envie os dados em JSON.',
   'errors.conflict': 'A operação conflita com o estado atual do registro.',

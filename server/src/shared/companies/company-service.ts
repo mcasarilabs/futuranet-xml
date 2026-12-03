@@ -113,6 +113,20 @@ export function registryToCompanyColumns(
   };
 }
 
+export async function getCompanyForTenant(
+  db: Database,
+  tenantId: string,
+  companyId: string,
+): Promise<CompanyRow> {
+  const [row] = await db
+    .select()
+    .from(companies)
+    .where(and(eq(companies.tenantId, tenantId), eq(companies.id, companyId)))
+    .limit(1);
+  if (!row) throw new AppError('NOT_FOUND', msg('companies.notFound'), 404);
+  return row;
+}
+
 export const isUniqueViolation = (error: unknown): boolean => {
   const e = error as { code?: string; cause?: { code?: string } };
   return e.code === '23505' || e.cause?.code === '23505';
