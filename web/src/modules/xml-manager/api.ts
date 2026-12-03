@@ -18,8 +18,10 @@ import type {
   DocumentListItem,
   Paged,
   ImportResult,
+  QueryType,
   RecoveryQueueView,
   RecoveryStatus,
+  SefazRequestView,
   SyncStateView,
 } from '../../shared/api/types';
 import {
@@ -230,6 +232,34 @@ export function useRecoveryQueue(
       );
     },
     enabled: companyId !== null,
+    refetchInterval: POLL_INTERVAL_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export interface SefazRequestFilter {
+  companyId?: string;
+  queryType?: QueryType;
+  cStat?: string;
+  from: string;
+  to: string;
+  page: number;
+}
+
+export function useSefazRequests(
+  filter: SefazRequestFilter,
+  enabled: boolean,
+): UseQueryResult<Paged<SefazRequestView>, ApiError> {
+  return useQuery<Paged<SefazRequestView>, ApiError>({
+    queryKey: ['sefaz-requests', filter],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filter)) {
+        if (value !== undefined && value !== '') params.set(key, String(value));
+      }
+      return apiGet<Paged<SefazRequestView>>(`/xml-manager/sefaz-requests?${params.toString()}`);
+    },
+    enabled,
     refetchInterval: POLL_INTERVAL_MS,
     placeholderData: keepPreviousData,
   });
