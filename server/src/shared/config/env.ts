@@ -15,6 +15,7 @@ export interface AppConfig {
   recoveryQuotaPerHour: number;
   maxGapEnqueue: number;
   sessionIdleHours: number;
+  nodeEnv: 'development' | 'test' | 'production';
   companyRegistryProvider: 'brasilapi' | 'serpro';
   sefazUrls: { distProd: string; distHom: string; eventProd: string; eventHom: string };
 }
@@ -157,6 +158,14 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     ),
   };
 
+  let nodeEnv: AppConfig['nodeEnv'] = 'development';
+  const nodeEnvValue = raw('NODE_ENV');
+  if (nodeEnvValue === 'development' || nodeEnvValue === 'test' || nodeEnvValue === 'production') {
+    nodeEnv = nodeEnvValue;
+  } else if (nodeEnvValue !== undefined) {
+    fail('NODE_ENV', 'must be "development", "test" or "production"');
+  }
+
   if (invalidKeys.length > 0) {
     throw new ConfigError(invalidKeys, `Invalid configuration: ${issues.join('; ')}`);
   }
@@ -175,6 +184,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     recoveryQuotaPerHour,
     maxGapEnqueue,
     sessionIdleHours,
+    nodeEnv,
     companyRegistryProvider,
     sefazUrls,
   };

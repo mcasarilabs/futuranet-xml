@@ -31,6 +31,7 @@ describe('loadConfig', () => {
       recoveryQuotaPerHour: 15,
       maxGapEnqueue: 5000,
       sessionIdleHours: 12,
+      nodeEnv: 'development',
       companyRegistryProvider: 'brasilapi',
       sefazUrls: {
         distProd: 'https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx',

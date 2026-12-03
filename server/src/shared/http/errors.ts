@@ -13,6 +13,7 @@ export type ErrorCode =
   | 'INVALID_CERTIFICATE'
   | 'CERTIFICATE_MISMATCH'
   | 'REGISTRY_UNAVAILABLE'
+  | 'RATE_LIMITED'
   | 'INTERNAL';
 
 /** An expected failure. `code` is English; `message` is the pt-BR text shown to the user. */
