@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { registerAuth } from './shared/auth/auth-plugin.js';
 import { registerAuthRoutes } from './shared/auth/routes.js';
+import { registerUserRoutes } from './shared/auth/users-routes.js';
 import { registerErrorHandler } from './shared/http/errors.js';
 import type { ModuleDefinition, ModuleDeps } from './shared/module.js';
 import { modules as registeredModules } from './modules/registry.js';
@@ -23,6 +24,7 @@ export async function buildApp(
   await registerAuth(app, deps);
 
   await app.register(async (scope) => registerAuthRoutes(scope, deps), { prefix: '/api/auth' });
+  await app.register(async (scope) => registerUserRoutes(scope, deps), { prefix: '/api/users' });
 
   app.get('/api/health', async () => ({ status: 'ok' }));
 
