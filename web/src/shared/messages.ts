@@ -181,6 +181,21 @@ export const messages = {
   'ciencia.enqueued': 'Ciência solicitada. Será enviada à SEFAZ em instantes.',
   'ciencia.alreadyRequested': 'A ciência desta nota já foi solicitada.',
 
+  'import.title': 'Importar XML',
+  'import.company': 'Empresa',
+  'import.companyPlaceholder': 'Selecione…',
+  'import.files': 'Arquivos (.xml ou .zip)',
+  'import.help':
+    'Os arquivos são classificados e armazenados sem consultar a SEFAZ. Duplicados são ignorados.',
+  'import.submit': 'Importar',
+  'import.submitting': 'Importando…',
+  'import.error.noFiles': 'Selecione ao menos um arquivo .xml ou .zip.',
+  'import.error.extension': 'Apenas arquivos .xml ou .zip são aceitos.',
+  'import.error.company': 'Selecione a empresa dos documentos.',
+  'import.result':
+    'Importação concluída: {imported} importados, {duplicates} duplicados, {skipped} ignorados.',
+  'import.skippedItem': '{fileName} — {message}',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',

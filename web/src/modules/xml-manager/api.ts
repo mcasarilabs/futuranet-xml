@@ -5,7 +5,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { apiGet, apiSend, type ApiError } from '../../shared/api/client';
+import { apiGet, apiSend, apiUpload, type ApiError } from '../../shared/api/client';
 import { t } from '../../shared/messages';
 import { useToast } from '../../shared/ui/Toast';
 import type {
@@ -13,6 +13,7 @@ import type {
   CienciaRequestResult,
   DashboardCompanyRow,
   DashboardView,
+  ImportResult,
   SyncStateView,
 } from '../../shared/api/types';
 import {
@@ -129,6 +130,35 @@ export function useRequestCiencia(): UseMutationResult<CienciaRequestResult, Api
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['documents'] }),
         queryClient.invalidateQueries({ queryKey: ['document', documentId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
+    },
+  });
+}
+
+export function useImportXml(): UseMutationResult<
+  ImportResult,
+  ApiError,
+  { companyId: string; files: File[] }
+> {
+  const queryClient = useQueryClient();
+  return useMutation<ImportResult, ApiError, { companyId: string; files: File[] }>({
+    mutationFn: async ({ companyId, files }) => {
+      const total: ImportResult = { imported: 0, duplicates: 0, skipped: [] };
+      for (const file of files) {
+        const form = new FormData();
+        form.append('companyId', companyId);
+        form.append('file', file);
+        const res = await apiUpload<ImportResult>('/xml-manager/imports', form);
+        total.imported += res.imported;
+        total.duplicates += res.duplicates;
+        total.skipped.push(...res.skipped);
+      }
+      return total;
+    },
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['documents'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
       ]);
     },
