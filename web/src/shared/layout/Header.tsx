@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { t } from '../messages';
 import { usePeriod } from '../selection/PeriodProvider';
+import { NotificationBell } from './NotificationBell';
 import { useShell } from './shell-context';
 
 export function Header(props: { title: string; subtitle?: string; action?: ReactNode }) {
@@ -29,20 +30,23 @@ export function Header(props: { title: string; subtitle?: string; action?: React
         {props.subtitle ? <p className="text-slate-600">{props.subtitle}</p> : null}
       </div>
       <div className="flex flex-col items-end gap-2">
-        <form role="search" onSubmit={onSubmit} className="relative">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"
-          />
-          <input
-            type="search"
-            aria-label={t('header.search.label')}
-            placeholder={t('header.search.placeholder')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-[420px] max-w-full rounded-lg border border-card-border bg-card py-2 pl-9 pr-3 text-sm"
-          />
-        </form>
+        <div className="flex items-center gap-2">
+          <NotificationBell />
+          <form role="search" onSubmit={onSubmit} className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"
+            />
+            <input
+              type="search"
+              aria-label={t('header.search.label')}
+              placeholder={t('header.search.placeholder')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="w-[420px] max-w-full rounded-lg border border-card-border bg-card py-2 pl-9 pr-3 text-sm"
+            />
+          </form>
+        </div>
         <div className="flex items-center gap-3">
           <div className="relative">
             <Calendar

@@ -68,6 +68,11 @@ export const messages = {
   'header.search.placeholder': 'Buscar por chave de 44 dígitos, CNPJ ou número…',
   'header.period.label': 'Período',
 
+  'notifications.open': 'Notificações',
+  'notifications.openWithCount': 'Notificações — {count} não lidas',
+  'notifications.empty': 'Nenhuma notificação.',
+  'notifications.markRead': 'Marcar como lida',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',

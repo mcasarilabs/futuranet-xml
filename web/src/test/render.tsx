@@ -45,6 +45,7 @@ export function renderWithProviders(
   const api = mockApi({
     'GET /api/auth/me': me,
     'GET /api/companies': { items: options.companies ?? [COMPANY_MATRIZ, COMPANY_FILIAL] },
+    'GET /api/notifications': { items: [] },
     ...options.api,
   });
   const router = createMemoryRouter(
