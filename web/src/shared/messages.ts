@@ -25,6 +25,18 @@ export const messages = {
   'cnpjSelector.all': 'Todos os CNPJs',
   'cnpjSelector.label': 'Selecionar CNPJ',
 
+  'login.subtitle': 'Acesse com seu e-mail e senha.',
+  'login.email': 'E-mail',
+  'login.password': 'Senha',
+  'login.submit': 'Entrar',
+  'login.submitting': 'Entrando…',
+  'login.error.email': 'Informe o e-mail.',
+  'login.error.password': 'Informe a senha.',
+
+  'platform.title': 'Área da plataforma',
+  'platform.unavailable':
+    'O console da plataforma ainda não está disponível nesta versão. Use os comandos da CLI.',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
