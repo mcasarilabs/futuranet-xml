@@ -79,6 +79,12 @@ const CASES: IsolationCase[] = [
     minRole: 'admin',
   },
   {
+    method: 'GET',
+    route: '/api/xml-manager/companies/:id/recovery-queue',
+    url: (s) => `/api/xml-manager/companies/${s.companyId}/recovery-queue`,
+    minRole: 'member',
+  },
+  {
     method: 'POST',
     route: '/api/notifications/:id/read',
     url: (s) => `/api/notifications/${s.notificationId}/read`,
