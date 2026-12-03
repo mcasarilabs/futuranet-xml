@@ -2,7 +2,9 @@ import type { Logger } from 'pino';
 import type { Clock } from '../../../shared/clock.js';
 import type { AppConfig } from '../../../shared/config/env.js';
 import type { Database } from '../../../shared/db/client.js';
-import { ManifestationRepo } from '../infra/manifestation-repo.js';
+import { backoffDelayMs } from '../domain/backoff.js';
+import { classifyEventCStat } from '../domain/cstat.js';
+import { ManifestationRepo, type ManifestationRow } from '../infra/manifestation-repo.js';
 import { SyncStateRepo } from '../infra/sync-state-repo.js';
 import {
   MAX_EVENTS_PER_LOT,
@@ -10,10 +12,11 @@ import {
   buildEnvEvento,
   formatDhEvento,
 } from '../sefaz/event-request.js';
-import { parseRetEnvEvento } from '../sefaz/event-response.js';
+import { parseRetEnvEvento, type RetEnvEvento } from '../sefaz/event-response.js';
 import { signEvento } from '../sefaz/signer.js';
 import { extractSoapResult, wrapEventSoap } from '../sefaz/soap.js';
 import type { CertificateVault, SefazGateway } from './sefaz-gateway.js';
+import { applySyncEvent, toSyncConfig } from './sync-effects.js';
 
 export { MAX_EVENTS_PER_LOT };
 export const MAX_CIENCIA_ATTEMPTS = 10;
@@ -65,19 +68,104 @@ export class CienciaService {
       body,
     });
 
+    const retry = async (
+      row: ManifestationRow,
+      info: { cStat?: string; xMotivo?: string } = {},
+    ): Promise<void> => {
+      const attempts = row.attempts + 1;
+      const known = {
+        ...(info.cStat !== undefined ? { cStat: info.cStat } : {}),
+        ...(info.xMotivo !== undefined ? { xMotivo: info.xMotivo } : {}),
+      };
+      if (attempts >= MAX_CIENCIA_ATTEMPTS) {
+        await repo.update(ctx.tenantId, row.id, { ...known, status: 'FAILED', attempts }, now);
+      } else {
+        await repo.update(
+          ctx.tenantId,
+          row.id,
+          {
+            ...known,
+            attempts,
+            nextAttemptAt: new Date(now.getTime() + backoffDelayMs(row.attempts)),
+          },
+          now,
+        );
+      }
+    };
+    const rescheduleAll = async (until: Date): Promise<void> => {
+      for (const m of lot) await repo.update(ctx.tenantId, m.id, { nextAttemptAt: until }, now);
+    };
+    const reject = async (row: ManifestationRow, cStat: string, xMotivo: string) =>
+      repo.update(ctx.tenantId, row.id, { status: 'REJECTED', cStat, xMotivo }, now);
+    const applyCompanyEvent = async (
+      resultClass: 'IMPROPER_CONSUMPTION' | 'AUTH_ERROR',
+      cStat: string,
+      xMotivo: string,
+    ) =>
+      db.transaction((tx) =>
+        applySyncEvent(
+          tx,
+          { tenantId: ctx.tenantId, companyId },
+          { kind: 'EVENT_RESPONSE', resultClass, cStat, xMotivo },
+          now,
+          toSyncConfig(this.deps.config),
+        ),
+      );
+
     if (!outcome.ok) {
       const rejection = outcome.rejection;
-      const until = 'until' in rejection ? rejection.until : now;
-      for (const m of lot) await repo.update(ctx.tenantId, m.id, { nextAttemptAt: until }, now);
+      await rescheduleAll('until' in rejection ? rejection.until : now);
       return { sent: 0 };
     }
-    if ('transportError' in outcome) return { sent: 0 };
+    if ('transportError' in outcome) {
+      for (const m of lot) await retry(m);
+      return { sent: 0 };
+    }
 
-    const ret = parseRetEnvEvento(extractSoapResult(outcome.response.body, 'retEnvEvento'));
-    if (ret.cStat === '128') {
+    let ret: RetEnvEvento;
+    try {
+      ret = parseRetEnvEvento(extractSoapResult(outcome.response.body, 'retEnvEvento'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await gateway.recordResult(outcome.requestId, {
+        cStat: null,
+        xMotivo: null,
+        ultNsu: null,
+        maxNsu: null,
+        docCount: null,
+        error: message,
+      });
+      this.deps.logger.error({ companyId, error: message }, 'unparseable event response');
+      for (const m of lot) await retry(m);
+      return { sent: 0 };
+    }
+
+    if (ret.cStat !== '128') {
+      const cls = classifyEventCStat(ret.cStat);
+      if (cls === 'IMPROPER_CONSUMPTION') {
+        const applied = await applyCompanyEvent(cls, ret.cStat, ret.xMotivo);
+        await rescheduleAll(applied.state.lockedUntil ?? now);
+      } else if (cls === 'AUTH_ERROR') {
+        await applyCompanyEvent(cls, ret.cStat, ret.xMotivo);
+      } else if (cls === 'SERVICE_UNAVAILABLE') {
+        for (const m of lot) await retry(m, { cStat: ret.cStat, xMotivo: ret.xMotivo });
+      } else {
+        this.deps.logger.error(
+          { companyId, cStat: ret.cStat, xMotivo: ret.xMotivo },
+          'event lot rejected',
+        );
+        for (const m of lot) await reject(m, ret.cStat, ret.xMotivo);
+      }
+    } else {
+      let companyEventApplied = false;
       for (const m of lot) {
         const event = ret.events.find((e) => e.chNFe === m.chNfe);
-        if (event && event.cStat === '135') {
+        if (!event) {
+          await retry(m);
+          continue;
+        }
+        const cls = classifyEventCStat(event.cStat);
+        if (cls === 'REGISTERED') {
           await repo.update(
             ctx.tenantId,
             m.id,
@@ -89,6 +177,30 @@ export class CienciaService {
             },
             now,
           );
+        } else if (cls === 'DUPLICATE') {
+          await repo.update(
+            ctx.tenantId,
+            m.id,
+            { status: 'DUPLICATE', cStat: event.cStat, xMotivo: event.xMotivo },
+            now,
+          );
+        } else if (cls === 'SERVICE_UNAVAILABLE') {
+          await retry(m, { cStat: event.cStat, xMotivo: event.xMotivo });
+        } else if (cls === 'IMPROPER_CONSUMPTION' || cls === 'AUTH_ERROR') {
+          let until = new Date(m.nextAttemptAt);
+          if (!companyEventApplied) {
+            companyEventApplied = true;
+            const applied = await applyCompanyEvent(cls, event.cStat, event.xMotivo);
+            if (cls === 'IMPROPER_CONSUMPTION') until = applied.state.lockedUntil ?? until;
+          } else if (cls === 'IMPROPER_CONSUMPTION') {
+            until =
+              (await new SyncStateRepo(db).find(ctx.tenantId, companyId))?.lockedUntil ?? until;
+          }
+          if (cls === 'IMPROPER_CONSUMPTION') {
+            await repo.update(ctx.tenantId, m.id, { nextAttemptAt: until }, now);
+          }
+        } else {
+          await reject(m, event.cStat, event.xMotivo);
         }
       }
     }
