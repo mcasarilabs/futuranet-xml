@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
 import type { Clock } from '../clock.js';
 import type { Database } from '../db/client.js';
 import type { EventBus } from '../events/event-bus.js';
@@ -6,7 +6,7 @@ import { AppError } from '../http/errors.js';
 import { msg } from '../i18n/messages.pt-BR.js';
 import { cnpjBase, isValidCnpj, normalizeCnpj } from '../ids/cnpj.js';
 import { isUf } from '../ids/uf.js';
-import type { CompanyRegistryProvider } from './cnpj-registry.js';
+import type { CompanyRegistryData, CompanyRegistryProvider } from './cnpj-registry.js';
 import { certificates, companies, companyRegistrySnapshots } from './tables.js';
 
 export interface CompanyInput {
@@ -82,6 +82,34 @@ export function toCompanyView(row: CompanyRow, registryFetchedAt: Date | null): 
     active: row.active,
     registryFetchedAt: registryFetchedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function registryToCompanyColumns(
+  d: CompanyRegistryData,
+): Partial<typeof companies.$inferInsert> {
+  const addressLine = [d.address.street, d.address.number, d.address.complement, d.address.district]
+    .filter(Boolean)
+    .join(', ');
+  return {
+    legalName: d.legalName,
+    tradeName: d.tradeName,
+    registrationStatus: d.registrationStatus,
+    registrationStatusDate: d.registrationStatusDate,
+    openedAt: d.openedAt,
+    legalNature: d.legalNature,
+    companySize: d.companySize,
+    shareCapital: d.shareCapital,
+    simplesOptant: d.simplesOptant,
+    meiOptant: d.meiOptant,
+    phone: d.phone,
+    email: d.email,
+    isHeadOffice: d.isHeadOffice ?? d.cnpj.slice(8, 12) === '0001',
+    mainCnae: d.mainCnae ? `${d.mainCnae.code} - ${d.mainCnae.description}` : null,
+    addressLine: addressLine === '' ? null : addressLine,
+    city: d.address.city,
+    uf: d.address.uf ?? undefined,
+    zipCode: d.address.zipCode,
   };
 }
 
@@ -231,5 +259,49 @@ export class CompanyService {
       if (isUniqueViolation(error)) throw new AppError('CONFLICT', msg('companies.duplicate'), 409);
       throw error;
     }
+  }
+
+  async lookupRegistry(tenantId: string, cnpj: string): Promise<CompanyRegistryData> {
+    if (!isValidCnpj(cnpj)) {
+      throw new AppError('VALIDATION_FAILED', msg('companies.invalidCnpj'), 400);
+    }
+    const digits = normalizeCnpj(cnpj);
+    const since = new Date(this.clock.now().getTime() - 24 * 3_600_000);
+    const [cached] = await this.db
+      .select({ payload: companyRegistrySnapshots.payload })
+      .from(companyRegistrySnapshots)
+      .innerJoin(companies, eq(companies.id, companyRegistrySnapshots.companyId))
+      .where(
+        and(
+          eq(companies.tenantId, tenantId),
+          eq(companies.cnpj, digits),
+          gt(companyRegistrySnapshots.fetchedAt, since),
+        ),
+      )
+      .orderBy(desc(companyRegistrySnapshots.fetchedAt))
+      .limit(1);
+    if (cached) return cached.payload as CompanyRegistryData;
+    return this.registry.lookup(digits);
+  }
+
+  async refreshRegistry(tenantId: string, id: string): Promise<CompanyView> {
+    const company = await this.get(tenantId, id);
+    const data = await this.registry.lookup(company.cnpj);
+    const now = this.clock.now();
+    await this.db.transaction(async (tx) => {
+      await tx.insert(companyRegistrySnapshots).values({
+        tenantId,
+        companyId: id,
+        provider: this.registry.name,
+        fetchedAt: now,
+        payload: data,
+      });
+      await tx
+        .update(companies)
+        .set({ ...registryToCompanyColumns(data), updatedAt: now })
+        .where(and(eq(companies.tenantId, tenantId), eq(companies.id, id)));
+    });
+    await this.eventBus.publish({ type: 'company.changed', tenantId, companyId: id });
+    return this.get(tenantId, id);
   }
 }
