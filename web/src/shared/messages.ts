@@ -18,6 +18,13 @@ export const messages = {
   'common.yes': 'Sim',
   'common.no': 'Não',
 
+  'company.headOffice': 'Matriz',
+  'company.branch': 'Filial',
+  'company.branchNamed': 'Filial {name}',
+  'company.option': '{kind} • CNPJ {cnpj}',
+  'cnpjSelector.all': 'Todos os CNPJs',
+  'cnpjSelector.label': 'Selecionar CNPJ',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
