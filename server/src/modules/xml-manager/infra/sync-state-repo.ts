@@ -196,6 +196,42 @@ export class SyncStateRepo {
     return row ? { tenantId: row.tenant_id, companyId: row.company_id } : null;
   }
 
+  /**
+   * Cross-tenant: call only from jobs/ (CLAUDE.md §2.6). Like claimForDist, but for companies in
+   * RECOVERING_GAPS whose lock and backoff have passed and that have no live lease.
+   */
+  async claimForRecovery(
+    workerId: string,
+    now: Date,
+    leaseMs = 90_000,
+    excludeCompanyIds: string[] = [],
+  ): Promise<{ tenantId: string; companyId: string } | null> {
+    const at = sql`${now.toISOString()}::timestamptz`;
+    const until = sql`${new Date(now.getTime() + leaseMs).toISOString()}::timestamptz`;
+    const exclusion =
+      excludeCompanyIds.length > 0
+        ? sql`AND company_id NOT IN (${sql.join(
+            excludeCompanyIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})`
+        : sql``;
+    const result = await this.db.execute(sql`
+      UPDATE xm_sync_state SET lease_owner = ${workerId}, lease_until = ${until}, updated_at = ${at}
+      WHERE company_id = (
+        SELECT company_id FROM xm_sync_state
+        WHERE status = 'RECOVERING_GAPS'
+          AND (locked_until IS NULL OR locked_until <= ${at})
+          AND (backoff_until IS NULL OR backoff_until <= ${at})
+          AND (lease_until IS NULL OR lease_until <= ${at})
+          ${exclusion}
+        ORDER BY company_id
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED)
+      RETURNING tenant_id, company_id`);
+    const row = result.rows[0] as { tenant_id: string; company_id: string } | undefined;
+    return row ? { tenantId: row.tenant_id, companyId: row.company_id } : null;
+  }
+
   /** Cross-tenant. Extends a lease, but only while this worker still holds a live one. */
   async renewLease(
     companyId: string,

@@ -7,11 +7,17 @@ import {
 import { SyncStateRepo } from '../infra/sync-state-repo.js';
 import { createCienciaJob } from './ciencia-job.js';
 import { createDistSyncJob } from './dist-sync-job.js';
+import { createGapRecoveryJob } from './gap-recovery-job.js';
 import { createLockExpiryJob } from './lock-expiry-job.js';
 
-/** Jobs in execution order: expire locks first, then sync, then ciência. */
+/** Jobs in execution order: expire locks, recover gaps, then sync, then ciência. */
 export function createXmlManagerJobs(servicesFor: ServicesFor): JobDefinition[] {
-  return [createLockExpiryJob(), createDistSyncJob(servicesFor), createCienciaJob(servicesFor)];
+  return [
+    createLockExpiryJob(),
+    createGapRecoveryJob(servicesFor),
+    createDistSyncJob(servicesFor),
+    createCienciaJob(servicesFor),
+  ];
 }
 
 const servicesCache = new WeakMap<ModuleDeps, XmlManagerServices>();
