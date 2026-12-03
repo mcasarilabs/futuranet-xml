@@ -36,6 +36,9 @@ export const serverMessages = {
     'Tipo de documento não suportado. Aceitos: NF-e (procNFe/nfeProc), resumo de NF-e (resNFe), resumo de evento (resEvento) e evento (procEventoNFe).',
   'import.notXml': 'Apenas arquivos .xml ou .zip são aceitos.',
   'import.invalidZip': 'O arquivo .zip está corrompido ou não pôde ser lido.',
+  'lookup.invalidKey': 'Chave de acesso inválida. Informe os 44 dígitos da NF-e.',
+  'lookup.transportError':
+    'Não foi possível comunicar com a SEFAZ. Tente novamente em alguns minutos.',
   'auth.invalidCredentials': 'E-mail ou senha inválidos.',
   'http.unsupportedContentType': 'Formato de requisição não suportado. Envie os dados em JSON.',
   'errors.conflict': 'A operação conflita com o estado atual do registro.',
