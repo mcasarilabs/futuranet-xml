@@ -115,14 +115,17 @@ export function Sidebar(props: {
 }) {
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  const groupsForPath = (pathname: string) =>
+    props.groups.filter((g) => g.items.some((i) => pathname.startsWith(i.path))).map((g) => g.id);
   const [openGroups, setOpenGroups] = useState<Set<string>>(
-    () =>
-      new Set(
-        props.groups
-          .filter((g) => g.items.some((i) => location.pathname.startsWith(i.path)))
-          .map((g) => g.id),
-      ),
+    () => new Set(groupsForPath(location.pathname)),
   );
+  const [seenPath, setSeenPath] = useState(location.pathname);
+  if (seenPath !== location.pathname) {
+    // Navigation (e.g. the "/" redirect) opens the group of the new route.
+    setSeenPath(location.pathname);
+    setOpenGroups((current) => new Set([...current, ...groupsForPath(location.pathname)]));
+  }
 
   function setCollapsedPersist(next: boolean) {
     try {

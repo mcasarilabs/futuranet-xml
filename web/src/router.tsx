@@ -1,11 +1,10 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { webModules } from './modules/registry';
-import { XM_PATHS } from './modules/xml-manager';
+import { XM_PATHS, useXmlManagerShellStatus } from './modules/xml-manager';
 import { LoginPage } from './shared/auth/LoginPage';
 import { RequireAuth } from './shared/auth/RequireAuth';
 import { AppShell } from './shared/layout/AppShell';
 import { coreNavGroups } from './shared/layout/core-nav';
-import { DEFAULT_SHELL_STATUS } from './shared/layout/nav-types';
 import { t } from './shared/messages';
 import { CompanySelectionProvider } from './shared/selection/CompanySelectionProvider';
 import { PeriodProvider } from './shared/selection/PeriodProvider';
@@ -17,16 +16,17 @@ function NotFound() {
   return <EmptyState title={t('notFound.title')} description={t('notFound.description')} />;
 }
 
+function ShellWithStatus() {
+  const status = useXmlManagerShellStatus();
+  return <AppShell navGroups={navGroups} status={status} searchPath={XM_PATHS.explorer} />;
+}
+
 function RootLayout() {
   return (
     <RequireAuth>
       <CompanySelectionProvider>
         <PeriodProvider>
-          <AppShell
-            navGroups={navGroups}
-            status={DEFAULT_SHELL_STATUS}
-            searchPath={XM_PATHS.explorer}
-          />
+          <ShellWithStatus />
         </PeriodProvider>
       </CompanySelectionProvider>
     </RequireAuth>

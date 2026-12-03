@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { App } from './App';
 import { appRoutes } from './router';
 import { apiError, mockApi, type MockHandler } from './test/mock-api';
-import { ADMIN, COMPANY_FILIAL, COMPANY_MATRIZ } from './test/fixtures';
+import { ADMIN, COMPANY_FILIAL, COMPANY_MATRIZ, makeDashboard } from './test/fixtures';
 
 export function mockShellApi(extra: Record<string, MockHandler> = {}) {
   return mockApi({
     'GET /api/auth/me': { user: ADMIN },
     'GET /api/companies': { items: [COMPANY_MATRIZ, COMPANY_FILIAL] },
     'GET /api/notifications': { items: [] },
+    'GET /api/xml-manager/dashboard': makeDashboard(),
     ...extra,
   });
 }
@@ -29,7 +30,7 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument();
   });
   it('renders the shell around an unknown page', async () => {
-    mockShellApi();
+    mockShellApi({ 'GET /api/xml-manager/dashboard': makeDashboard({ sefazHealth: null }) });
     renderApp('/rota-inexistente');
     expect(await screen.findByText('Página não encontrada')).toBeInTheDocument();
     expect(screen.getByText('GestorXML')).toBeInTheDocument();
@@ -46,5 +47,9 @@ describe('App', () => {
     mockShellApi();
     const router = renderApp('/');
     await waitFor(() => expect(router.state.location.pathname).toBe('/xml-manager/dashboard'));
+    expect(
+      await screen.findByRole('link', { name: 'Fila de recuperação 12 pendentes' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('SEFAZ Nacional • Operacional');
   });
 });
