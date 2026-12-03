@@ -128,6 +128,15 @@ export const messages = {
   'lookup.openDocument': 'Abrir no Explorador',
   'lookup.selectCompany': 'Selecione um CNPJ no menu lateral para consultar.',
 
+  'dashboard.status.title': 'Status Fila & SEFAZ',
+  'dashboard.status.row': '{company} • {status}',
+  'dashboard.status.synced': 'sincronizado {time}',
+  'dashboard.status.empty': 'Nenhum CNPJ cadastrado.',
+  'dashboard.event.distNsu': 'Sincronização NSU',
+  'dashboard.event.consNsu': 'Recuperação de lacunas',
+  'dashboard.event.consChNfe': 'Consulta por chave',
+  'dashboard.event.eventCiencia': 'Manifestação de ciência',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
