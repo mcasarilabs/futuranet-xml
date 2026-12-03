@@ -52,4 +52,9 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('SEFAZ Nacional • Operacional');
   });
+  it('mounts the Empresas page at /companies', async () => {
+    mockShellApi({ 'GET /api/certificates': { items: [] } });
+    renderApp('/companies');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Empresas' })).toBeInTheDocument();
+  });
 });

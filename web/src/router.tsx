@@ -8,6 +8,7 @@ import { coreNavGroups } from './shared/layout/core-nav';
 import { t } from './shared/messages';
 import { CompanySelectionProvider } from './shared/selection/CompanySelectionProvider';
 import { PeriodProvider } from './shared/selection/PeriodProvider';
+import { CompaniesPage } from './shared/pages/CompaniesPage';
 import { EmptyState } from './shared/ui/EmptyState';
 
 const navGroups = [...webModules.map((m) => m.navGroup), ...coreNavGroups];
@@ -40,6 +41,7 @@ export const appRoutes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to={XM_PATHS.dashboard} replace /> },
       ...webModules.flatMap((m) => m.routes),
+      { path: '/companies', element: <CompaniesPage /> },
       { path: '*', element: <NotFound /> },
     ],
   },
