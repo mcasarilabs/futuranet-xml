@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -13,6 +14,8 @@ import type {
   CienciaRequestResult,
   DashboardCompanyRow,
   DashboardView,
+  DocumentListItem,
+  Paged,
   ImportResult,
   SyncStateView,
 } from '../../shared/api/types';
@@ -162,5 +165,36 @@ export function useImportXml(): UseMutationResult<
         queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
       ]);
     },
+  });
+}
+
+export interface DocumentFilter {
+  companyId?: string;
+  from?: string;
+  to?: string;
+  chNFe?: string;
+  emitter?: string;
+  /** 'PROC_NFE' | 'RES_NFE' | 'RES_EVENTO,PROC_EVENTO' */
+  docType?: string;
+  cSitNFe?: '1' | '2' | '3';
+  page: number;
+  pageSize: number;
+}
+
+export function useDocuments(
+  filter: DocumentFilter,
+  enabled: boolean,
+): UseQueryResult<Paged<DocumentListItem>, ApiError> {
+  return useQuery<Paged<DocumentListItem>, ApiError>({
+    queryKey: ['documents', filter],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filter)) {
+        if (value !== undefined && value !== '') params.set(key, String(value));
+      }
+      return apiGet<Paged<DocumentListItem>>(`/xml-manager/documents?${params.toString()}`);
+    },
+    enabled,
+    placeholderData: keepPreviousData,
   });
 }
