@@ -18,6 +18,8 @@ import type {
   DocumentListItem,
   Paged,
   ImportResult,
+  RecoveryQueueView,
+  RecoveryStatus,
   SyncStateView,
 } from '../../shared/api/types';
 import {
@@ -210,4 +212,25 @@ export function useDocument(id: string | null): UseQueryResult<DocumentDetail, A
 
 export function exportDocumentsZip(ids: string[]): Promise<void> {
   return apiDownload('/xml-manager/documents/export', { ids }, 'xmls.zip');
+}
+
+export function useRecoveryQueue(
+  companyId: string | null,
+  status: RecoveryStatus | null,
+  page: number,
+): UseQueryResult<RecoveryQueueView, ApiError> {
+  return useQuery<RecoveryQueueView, ApiError>({
+    queryKey: ['recovery-queue', companyId, status, page],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (status) params.set('status', status);
+      params.set('page', String(page));
+      return apiGet<RecoveryQueueView>(
+        `/xml-manager/companies/${companyId}/recovery-queue?${params.toString()}`,
+      );
+    },
+    enabled: companyId !== null,
+    refetchInterval: POLL_INTERVAL_MS,
+    placeholderData: keepPreviousData,
+  });
 }
