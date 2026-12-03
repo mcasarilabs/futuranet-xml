@@ -125,4 +125,13 @@ export async function registerDocumentRoutes(
       .header('content-disposition', `attachment; filename="${doc.chNfe ?? doc.id}.xml"`)
       .send(xml);
   });
+
+  app.post('/documents/:id/ciencia', { schema: { params: idParams } }, async (request, reply) => {
+    const { tenantId } = requireCustomer(request);
+    const result = await s.ciencia.requestManual(tenantId, idParams.parse(request.params).id);
+    if (result === 'NOT_APPLICABLE') {
+      throw new AppError('VALIDATION_FAILED', msg('ciencia.notApplicable'), 422);
+    }
+    return reply.status(result === 'ENQUEUED' ? 202 : 200).send({ status: result });
+  });
 }

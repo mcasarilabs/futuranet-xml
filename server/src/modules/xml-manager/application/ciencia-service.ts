@@ -2,8 +2,11 @@ import type { Logger } from 'pino';
 import type { Clock } from '../../../shared/clock.js';
 import type { AppConfig } from '../../../shared/config/env.js';
 import type { Database } from '../../../shared/db/client.js';
+import { AppError } from '../../../shared/http/errors.js';
+import { msg } from '../../../shared/i18n/messages.pt-BR.js';
 import { backoffDelayMs } from '../domain/backoff.js';
 import { classifyEventCStat } from '../domain/cstat.js';
+import { DocumentRepo } from '../infra/document-repo.js';
 import { ManifestationRepo, type ManifestationRow } from '../infra/manifestation-repo.js';
 import { SyncStateRepo } from '../infra/sync-state-repo.js';
 import {
@@ -32,6 +35,23 @@ export class CienciaService {
       logger: Logger;
     },
   ) {}
+
+  /** Queues a manual ciência for a stored resNFe; the ciencia job sends it on its next tick. */
+  async requestManual(
+    tenantId: string,
+    documentId: string,
+  ): Promise<'ENQUEUED' | 'ALREADY_REQUESTED' | 'NOT_APPLICABLE'> {
+    const doc = await new DocumentRepo(this.deps.db).getById(tenantId, documentId);
+    if (!doc) throw new AppError('NOT_FOUND', msg('documents.notFound'), 404);
+    if (doc.docType !== 'RES_NFE' || doc.cSitNfe !== 1 || !doc.chNfe) return 'NOT_APPLICABLE';
+    const created = await new ManifestationRepo(this.deps.db).enqueue(tenantId, {
+      companyId: doc.companyId,
+      chNfe: doc.chNfe,
+      documentId: doc.id,
+      now: this.deps.clock.now(),
+    });
+    return created ? 'ENQUEUED' : 'ALREADY_REQUESTED';
+  }
 
   /** Sends one signed lot (≤ 20 events) of pending ciência for a company. */
   async sendPendingForCompany(companyId: string): Promise<{ sent: number }> {
