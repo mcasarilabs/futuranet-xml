@@ -67,7 +67,8 @@ export type NotificationKind =
   | 'SYNC_AUDIT_589'
   | 'SYNC_REQUEST_INVALID'
   | 'SYNC_GAP_TOO_LARGE'
-  | 'SEFAZ_UNAVAILABLE';
+  | 'SEFAZ_UNAVAILABLE'
+  | 'SYNC_MANUAL_RESYNC';
 
 export type Effect =
   | { kind: 'ENQUEUE_GAP'; fromNsu: number; toNsu: number }

@@ -28,6 +28,7 @@ describe('msg', () => {
     'SYNC_REQUEST_INVALID',
     'SYNC_GAP_TOO_LARGE',
     'SEFAZ_UNAVAILABLE',
+    'SYNC_MANUAL_RESYNC',
   ] as const)('has a notification message for %s', (kind) => {
     expect(
       msg(`notification.${kind}`, {
@@ -37,6 +38,8 @@ describe('msg', () => {
         count: 6000,
         commonName: 'EMPRESA TESTE',
         validTo: '01/12/2026 00:00',
+        nsu: '000000000000102',
+        discarded: 2,
       }).length,
     ).toBeGreaterThan(10);
   });

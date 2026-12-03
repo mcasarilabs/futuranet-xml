@@ -4,10 +4,11 @@ import type { Database } from '../../../shared/db/client.js';
 import { AppError } from '../../../shared/http/errors.js';
 import { msg } from '../../../shared/i18n/messages.pt-BR.js';
 import type { SyncEvent, SyncState } from '../domain/sync-state.js';
+import { formatNsu } from '../domain/nsu.js';
 import { InvalidTransitionError } from '../domain/sync-state-machine.js';
 import { RecoveryQueueRepo } from '../infra/recovery-queue-repo.js';
 import { SyncStateRepo } from '../infra/sync-state-repo.js';
-import { applySyncEvent, toSyncConfig } from './sync-effects.js';
+import { applySyncEffects, applySyncEvent, toSyncConfig } from './sync-effects.js';
 
 type Scope = { tenantId: string; companyId: string };
 
@@ -17,11 +18,54 @@ export class CompanySyncAdminService {
 
   /** Resume from PAUSED_AUTH / PAUSED_AUDIT (never from GAP_TOO_LARGE, which needs a decision). */
   async resume(tenantId: string, companyId: string): Promise<SyncState> {
-    return this.run({ tenantId, companyId }, { kind: 'ADMIN_RESUME' }, async (_tx, state) => {
-      if (state.status === 'PAUSED_AUDIT' && state.pauseReason === 'GAP_TOO_LARGE') {
-        throw new AppError('CONFLICT', msg('syncAdmin.gapTooLargeNeedsDecision'), 409);
-      }
-    });
+    return this.run(
+      { tenantId, companyId },
+      { kind: 'ADMIN_RESUME' },
+      async (_tx, state) => {
+        if (state.status === 'PAUSED_AUDIT' && state.pauseReason === 'GAP_TOO_LARGE') {
+          throw new AppError('CONFLICT', msg('syncAdmin.gapTooLargeNeedsDecision'), 409);
+        }
+      },
+      { recoverPending: true },
+    );
+  }
+
+  /**
+   * Accepts the SEFAZ-side NSU as the new local NSU (only from PAUSED_AUDIT): PENDING recovery
+   * items up to it are discarded and an audit notification is written (design §8).
+   */
+  async resync(tenantId: string, companyId: string, ultNsu: number): Promise<SyncState> {
+    if (!Number.isInteger(ultNsu) || ultNsu < 0 || ultNsu > 999_999_999_999_999) {
+      throw new AppError('VALIDATION_FAILED', msg('syncAdmin.invalidNsu'), 400);
+    }
+    const scope = { tenantId, companyId };
+    let discarded = 0;
+    return this.run(
+      scope,
+      { kind: 'ADMIN_RESYNC', ultNsu },
+      async (tx, state) => {
+        if (state.status !== 'PAUSED_AUDIT') {
+          throw new AppError('CONFLICT', msg('syncAdmin.invalidStatus'), 409);
+        }
+        discarded = await new RecoveryQueueRepo(tx).countPending(tenantId, companyId, ultNsu);
+      },
+      {
+        after: async (tx) => {
+          await applySyncEffects(
+            tx,
+            scope,
+            [
+              {
+                kind: 'NOTIFY',
+                notification: 'SYNC_MANUAL_RESYNC',
+                params: { nsu: formatNsu(ultNsu), discarded },
+              },
+            ],
+            this.deps.clock.now(),
+          );
+        },
+      },
+    );
   }
 
   /**
@@ -33,6 +77,11 @@ export class CompanySyncAdminService {
     scope: Scope,
     event: SyncEvent,
     guard: (tx: Database, state: SyncState) => Promise<void>,
+    opts: {
+      /** Resume only: pending queue items turn ACTIVE into RECOVERING_GAPS. */
+      recoverPending?: boolean;
+      after?: (tx: Database, next: SyncState) => Promise<void>;
+    } = {},
   ): Promise<SyncState> {
     const { db, clock, config } = this.deps;
     return db.transaction(async (tx) => {
@@ -49,12 +98,14 @@ export class CompanySyncAdminService {
       }
       let next = result.state;
       if (
+        opts.recoverPending &&
         next.status === 'ACTIVE' &&
         (await new RecoveryQueueRepo(tx).countPending(scope.tenantId, scope.companyId, null)) > 0
       ) {
         next = { ...next, status: 'RECOVERING_GAPS' };
         await new SyncStateRepo(tx).save(scope.tenantId, next, clock.now());
       }
+      await opts.after?.(tx, next);
       return next;
     });
   }

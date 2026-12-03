@@ -25,6 +25,9 @@ export const serverMessages = {
   'syncAdmin.invalidStatus': 'Esta ação não está disponível no status atual da sincronização.',
   'syncAdmin.gapTooLargeNeedsDecision':
     'A lacuna de NSUs é grande demais: use "Aceitar lacuna" ou "Ressincronizar".',
+  'syncAdmin.invalidNsu': 'NSU inválido: informe um número inteiro entre 0 e 999999999999999.',
+  'notification.SYNC_MANUAL_RESYNC':
+    'Ressincronização manual: NSU local definido como {nsu}; {discarded} NSU(s) pendente(s) descartado(s).',
   'recovery.discardedByResync': 'Descartado por ressincronização manual',
   'notification.CERT_EXPIRING_30':
     'O certificado digital {commonName} vence em 30 dias ({validTo}).',
