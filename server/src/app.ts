@@ -11,6 +11,7 @@ import { modules as registeredModules } from './modules/registry.js';
 export interface BuildAppOptions {
   logger?: boolean;
   modules?: readonly ModuleDefinition[];
+  onRoute?: (r: { method: string; url: string }) => void;
 }
 
 /** Builds the HTTP application without listening, so tests can use `app.inject`. */
@@ -19,6 +20,12 @@ export async function buildApp(
   options: BuildAppOptions = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
+  const onRoute = options.onRoute;
+  if (onRoute) {
+    app.addHook('onRoute', (route) => {
+      for (const method of [route.method].flat()) onRoute({ method, url: route.url });
+    });
+  }
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   registerErrorHandler(app);

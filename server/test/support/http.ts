@@ -22,6 +22,7 @@ export interface TestApp {
   config: AppConfig;
   eventBus: EventBus;
   deps: ModuleDeps;
+  routes: string[];
   close(): Promise<void>;
 }
 
@@ -30,7 +31,8 @@ export async function buildTestApp(opts: { config?: Partial<AppConfig> } = {}): 
   const config = testConfig({ xmlStorageDir: xmlDir, ...opts.config });
   const clock = new FakeClock();
   const deps = testDeps({ config, clock });
-  const app = await buildApp(deps);
+  const routes: string[] = [];
+  const app = await buildApp(deps, { onRoute: (r) => routes.push(`${r.method} ${r.url}`) });
   return {
     app,
     db: deps.db,
@@ -38,6 +40,7 @@ export async function buildTestApp(opts: { config?: Partial<AppConfig> } = {}): 
     config,
     eventBus: deps.eventBus,
     deps,
+    routes,
     async close() {
       await app.close();
       rmSync(xmlDir, { recursive: true, force: true });

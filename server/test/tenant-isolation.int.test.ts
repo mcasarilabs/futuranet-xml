@@ -1,0 +1,109 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { NotificationService } from '../src/shared/notifications/notification-service.js';
+import { buildTestApp, signIn, type TestApp } from './support/http.js';
+import { resetDb } from './support/db.js';
+import { createCompany, createSyncState } from './support/factories.js';
+
+/** Resources owned by tenant A. Later tasks add fields here and create them in beforeAll. */
+interface Seed {
+  companyId: string;
+  userId: string;
+  notificationId: string;
+}
+
+interface IsolationCase {
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  route: string; // registered Fastify pattern (used by the coverage guard)
+  url: (s: Seed) => string;
+  payload?: (s: Seed) => Record<string, unknown>;
+  minRole: 'member' | 'admin';
+}
+
+const CASES: IsolationCase[] = [
+  {
+    method: 'PATCH',
+    route: '/api/users/:id',
+    url: (s) => `/api/users/${s.userId}`,
+    payload: () => ({ name: 'Invasor' }),
+    minRole: 'admin',
+  },
+  {
+    method: 'POST',
+    route: '/api/notifications/:id/read',
+    url: (s) => `/api/notifications/${s.notificationId}/read`,
+    minRole: 'member',
+  },
+];
+
+let t: TestApp;
+let seed: Seed;
+const cookies: Record<'adminA' | 'memberA' | 'adminB' | 'platform', string> = {
+  adminA: '',
+  memberA: '',
+  adminB: '',
+  platform: '',
+};
+
+beforeAll(async () => {
+  await resetDb();
+  t = await buildTestApp();
+  const adminA = await signIn(t, { role: 'admin' });
+  const memberA = await signIn(t, { role: 'member', tenantId: adminA.tenantId! });
+  const adminB = await signIn(t, { role: 'admin' });
+  const platform = await signIn(t, { kind: 'PLATFORM' });
+  const company = await createCompany(t.db, adminA.tenantId!);
+  await createSyncState(t.db, company);
+  const notificationId = await new NotificationService(t.db, t.clock).create(adminA.tenantId!, {
+    kind: 'SEFAZ_UNAVAILABLE',
+    companyId: company.id,
+    messagePt: 'Aviso de teste',
+  });
+  seed = { companyId: company.id, userId: memberA.user.id, notificationId };
+  Object.assign(cookies, {
+    adminA: adminA.cookie,
+    memberA: memberA.cookie,
+    adminB: adminB.cookie,
+    platform: platform.cookie,
+  });
+});
+afterAll(() => t.close());
+
+const send = (c: IsolationCase, cookie?: string) =>
+  t.app.inject({
+    method: c.method,
+    url: c.url(seed),
+    payload: c.payload?.(seed),
+    headers: cookie ? { cookie } : {},
+  });
+
+describe.each(CASES)('$method $route', (c) => {
+  it('anonymous → 401', async () => {
+    const r = await send(c);
+    expect(r.statusCode).toBe(401);
+    expect(r.json().error.code).toBe('UNAUTHENTICATED');
+  });
+  it('tenant B admin → 404 NOT_FOUND with no data', async () => {
+    const r = await send(c, cookies.adminB);
+    expect(r.statusCode).toBe(404);
+    expect(Object.keys(r.json())).toEqual(['error']);
+    expect(r.json().error.code).toBe('NOT_FOUND');
+  });
+  it('PLATFORM user → 403', async () => {
+    expect((await send(c, cookies.platform)).statusCode).toBe(403);
+  });
+  it.runIf(c.minRole === 'admin')('tenant A member → 403', async () => {
+    expect((await send(c, cookies.memberA)).statusCode).toBe(403);
+  });
+  it('tenant A admin → authorized (not 401/403/404)', async () => {
+    expect([401, 403, 404]).not.toContain((await send(c, cookies.adminA)).statusCode);
+  });
+});
+
+describe('isolation coverage guard', () => {
+  it('covers every registered route that has an :id parameter', () => {
+    const covered = new Set(CASES.map((c) => `${c.method} ${c.route}`));
+    const idRoutes = t.routes.filter((r) => r.includes(':id') && !r.startsWith('HEAD '));
+    expect(idRoutes.length).toBeGreaterThan(0);
+    expect(idRoutes.filter((r) => !covered.has(r))).toEqual([]);
+  });
+});
