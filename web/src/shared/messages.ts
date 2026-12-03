@@ -18,6 +18,8 @@ export const messages = {
   'common.yes': 'Sim',
   'common.no': 'Não',
 
+  'toast.close': 'Fechar notificação',
+
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
   'errors.network': 'Não foi possível conectar ao servidor. Verifique sua conexão.',
 } as const;
