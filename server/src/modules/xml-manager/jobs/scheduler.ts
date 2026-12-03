@@ -5,6 +5,7 @@ import {
   buildXmlManagerServices,
 } from '../application/services.js';
 import { SyncStateRepo } from '../infra/sync-state-repo.js';
+import { createCertExpiryJob } from './cert-expiry-job.js';
 import { createCienciaJob } from './ciencia-job.js';
 import { createDistSyncJob } from './dist-sync-job.js';
 import { createGapRecoveryJob } from './gap-recovery-job.js';
@@ -17,6 +18,7 @@ export function createXmlManagerJobs(servicesFor: ServicesFor): JobDefinition[] 
     createGapRecoveryJob(servicesFor),
     createDistSyncJob(servicesFor),
     createCienciaJob(servicesFor),
+    createCertExpiryJob(),
   ];
 }
 
@@ -32,11 +34,14 @@ export const defaultServicesFor: ServicesFor = (deps) => {
   return services;
 };
 
+/** Built once so job throttle state survives between ticks. */
+const defaultJobs = createXmlManagerJobs(defaultServicesFor);
+
 /** One worker tick: sync-state rows are created for new companies, then each job runs in order. */
 export async function runWorkerTick(
   deps: ModuleDeps,
   workerId: string,
-  jobs: readonly JobDefinition[] = createXmlManagerJobs(defaultServicesFor),
+  jobs: readonly JobDefinition[] = defaultJobs,
 ): Promise<void> {
   try {
     await new SyncStateRepo(deps.db).ensureForAllCompanies(deps.clock.now());

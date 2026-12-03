@@ -33,6 +33,7 @@ describe('gap-recovery job', () => {
       'xml-manager.gap-recovery',
       'xml-manager.dist-sync',
       'xml-manager.ciencia',
+      'xml-manager.cert-expiry',
     ]);
   });
 
