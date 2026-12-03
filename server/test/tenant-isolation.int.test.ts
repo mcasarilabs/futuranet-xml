@@ -61,6 +61,25 @@ const CASES: IsolationCase[] = [
   },
   {
     method: 'POST',
+    route: '/api/xml-manager/companies/:id/actions/resume',
+    url: (s) => `/api/xml-manager/companies/${s.companyId}/actions/resume`,
+    minRole: 'admin',
+  },
+  {
+    method: 'POST',
+    route: '/api/xml-manager/companies/:id/actions/resync',
+    url: (s) => `/api/xml-manager/companies/${s.companyId}/actions/resync`,
+    payload: () => ({ ultNsu: 1 }),
+    minRole: 'admin',
+  },
+  {
+    method: 'POST',
+    route: '/api/xml-manager/companies/:id/actions/accept-large-gap',
+    url: (s) => `/api/xml-manager/companies/${s.companyId}/actions/accept-large-gap`,
+    minRole: 'admin',
+  },
+  {
+    method: 'POST',
     route: '/api/notifications/:id/read',
     url: (s) => `/api/notifications/${s.notificationId}/read`,
     minRole: 'member',
