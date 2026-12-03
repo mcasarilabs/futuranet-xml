@@ -67,7 +67,7 @@ const idParams = z.object({ id: z.uuid() });
 export async function registerDocumentRoutes(
   app: FastifyInstance,
   deps: ModuleDeps,
-  _s: XmlManagerApiServices,
+  s: XmlManagerApiServices,
 ): Promise<void> {
   const repo = new DocumentRepo(deps.db);
 
@@ -84,5 +84,19 @@ export async function registerDocumentRoutes(
     const detail = await repo.getDetail(tenantId, idParams.parse(request.params).id);
     if (!detail) throw new AppError('NOT_FOUND', msg('documents.notFound'), 404);
     return detail;
+  });
+
+  app.get('/documents/:id/xml', { schema: { params: idParams } }, async (request, reply) => {
+    const { tenantId } = requireCustomer(request);
+    const doc = await repo.getByIdWithCompany(tenantId, idParams.parse(request.params).id);
+    if (!doc) throw new AppError('NOT_FOUND', msg('documents.notFound'), 404);
+    if (!(await s.storage.exists(doc.storageKey))) {
+      throw new AppError('NOT_FOUND', msg('documents.fileMissing'), 404);
+    }
+    const xml = await s.storage.get(doc.storageKey);
+    return reply
+      .header('content-type', 'application/xml; charset=utf-8')
+      .header('content-disposition', `attachment; filename="${doc.chNfe ?? doc.id}.xml"`)
+      .send(xml);
   });
 }
