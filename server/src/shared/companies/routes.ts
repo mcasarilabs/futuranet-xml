@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { requireAdmin, requireCustomer } from '../auth/auth-plugin.js';
 import type { ModuleDeps } from '../module.js';
 import type { CompanyRegistryProvider } from './cnpj-registry.js';
+import { CertificateAdminService } from './certificate-service.js';
 import { CompanyService } from './company-service.js';
+import { AppError } from '../http/errors.js';
+import { msg } from '../i18n/messages.pt-BR.js';
 
 const optStr = z.string().nullable().optional();
 const optBool = z.boolean().nullable().optional();
@@ -86,5 +89,45 @@ export async function registerCompanyRoutes(
   app.post('/:id/refresh-registry', { schema: { params: idParams } }, async (request) => {
     const { tenantId } = requireAdmin(request);
     return service.refreshRegistry(tenantId, idParams.parse(request.params).id);
+  });
+}
+
+export async function registerCertificateRoutes(
+  app: FastifyInstance,
+  deps: ModuleDeps,
+): Promise<void> {
+  const service = new CertificateAdminService({
+    db: deps.db,
+    clock: deps.clock,
+    config: deps.config,
+  });
+
+  app.get('/', async (request) => {
+    const { tenantId } = requireCustomer(request);
+    return { items: await service.list(tenantId) };
+  });
+
+  app.post('/', async (request, reply) => {
+    const { tenantId } = requireAdmin(request);
+    let pfx: Buffer | null = null;
+    let password = '';
+    for await (const part of request.parts()) {
+      if (part.type === 'file') {
+        const content = await part.toBuffer();
+        if (part.fieldname === 'file') pfx = content;
+      } else if (part.fieldname === 'password') {
+        password = String(part.value ?? '');
+      }
+    }
+    if (!pfx || pfx.length === 0 || password === '') {
+      throw new AppError('VALIDATION_FAILED', msg('certificates.uploadMissing'), 400);
+    }
+    return reply.code(201).send(await service.upload(tenantId, { pfx, password }));
+  });
+
+  app.delete('/:id', { schema: { params: idParams } }, async (request, reply) => {
+    const { tenantId } = requireAdmin(request);
+    await service.remove(tenantId, idParams.parse(request.params).id);
+    return reply.code(204).send();
   });
 }

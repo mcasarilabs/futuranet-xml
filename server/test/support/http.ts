@@ -120,3 +120,31 @@ export async function signIn(
   const user = await createUser(t.db, { tenantId, kind, role });
   return { tenantId, user, cookie: await loginAs(t.app, user) };
 }
+
+export function multipartPayload(
+  fields: Record<string, string>,
+  files: { field: string; filename: string; content: Buffer }[],
+): { payload: Buffer; headers: Record<string, string> } {
+  const boundary = `----gx${Math.random().toString(16).slice(2)}`;
+  const parts: Buffer[] = [];
+  for (const [name, value] of Object.entries(fields)) {
+    parts.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+      ),
+    );
+  }
+  for (const f of files) {
+    parts.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${f.field}"; filename="${f.filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+      ),
+    );
+    parts.push(f.content, Buffer.from('\r\n'));
+  }
+  parts.push(Buffer.from(`--${boundary}--\r\n`));
+  return {
+    payload: Buffer.concat(parts),
+    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+  };
+}

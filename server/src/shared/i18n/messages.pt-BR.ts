@@ -30,6 +30,7 @@ export const serverMessages = {
     'Certificados de pessoa física (CPF) ainda não podem ser vinculados a empresas.',
   'certificates.duplicate': 'Este certificado já foi enviado.',
   'certificates.inUse': 'Este certificado está vinculado a empresas e não pode ser excluído.',
+  'certificates.uploadMissing': 'Envie o arquivo do certificado (.pfx ou .p12) e a senha.',
   'auth.invalidCredentials': 'E-mail ou senha inválidos.',
   'http.unsupportedContentType': 'Formato de requisição não suportado. Envie os dados em JSON.',
   'errors.conflict': 'A operação conflita com o estado atual do registro.',

@@ -7,7 +7,8 @@ import {
   createRegistryProvider,
   type CompanyRegistryProvider,
 } from './shared/companies/cnpj-registry.js';
-import { registerCompanyRoutes } from './shared/companies/routes.js';
+import multipart from '@fastify/multipart';
+import { registerCertificateRoutes, registerCompanyRoutes } from './shared/companies/routes.js';
 import { registerSettingsRoutes } from './shared/settings/routes.js';
 import { registerUserRoutes } from './shared/auth/users-routes.js';
 import { registerErrorHandler } from './shared/http/errors.js';
@@ -49,6 +50,13 @@ export async function buildApp(
   const registry = options.registryProvider ?? createRegistryProvider(deps.config);
   await app.register(async (scope) => registerCompanyRoutes(scope, deps, registry), {
     prefix: '/api/companies',
+  });
+
+  await app.register(multipart, {
+    limits: { fileSize: 200 * 1024 * 1024, files: 1, fields: 10 },
+  });
+  await app.register(async (scope) => registerCertificateRoutes(scope, deps), {
+    prefix: '/api/certificates',
   });
 
   app.get('/api/health', async () => ({ status: 'ok' }));

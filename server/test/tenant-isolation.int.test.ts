@@ -2,13 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NotificationService } from '../src/shared/notifications/notification-service.js';
 import { buildTestApp, signIn, type TestApp } from './support/http.js';
 import { resetDb } from './support/db.js';
-import { createCompany, createSyncState } from './support/factories.js';
+import { createCertificate, createCompany, createSyncState } from './support/factories.js';
 
 /** Resources owned by tenant A. Later tasks add fields here and create them in beforeAll. */
 interface Seed {
   companyId: string;
   userId: string;
   notificationId: string;
+  spareCertificateId: string;
 }
 
 interface IsolationCase {
@@ -47,6 +48,12 @@ const CASES: IsolationCase[] = [
     minRole: 'admin',
   },
   {
+    method: 'DELETE',
+    route: '/api/certificates/:id',
+    url: (s) => `/api/certificates/${s.spareCertificateId}`,
+    minRole: 'admin',
+  },
+  {
     method: 'POST',
     route: '/api/notifications/:id/read',
     url: (s) => `/api/notifications/${s.notificationId}/read`,
@@ -77,7 +84,10 @@ beforeAll(async () => {
     companyId: company.id,
     messagePt: 'Aviso de teste',
   });
-  seed = { companyId: company.id, userId: memberA.user.id, notificationId };
+  const spareCertificateId = (
+    await createCertificate(t.db, adminA.tenantId!, { cnpjBase: '98765432' })
+  ).id;
+  seed = { companyId: company.id, userId: memberA.user.id, notificationId, spareCertificateId };
   Object.assign(cookies, {
     adminA: adminA.cookie,
     memberA: memberA.cookie,
