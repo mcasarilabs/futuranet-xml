@@ -12,6 +12,7 @@ export const serverMessages = {
   'users.emailTaken': 'Já existe um usuário com este e-mail.',
   'users.passwordTooShort': 'A senha deve ter pelo menos 10 caracteres.',
   'users.cannotDemoteSelf': 'Você não pode remover o seu próprio acesso de administrador.',
+  'notifications.notFound': 'Notificação não encontrada.',
   'auth.invalidCredentials': 'E-mail ou senha inválidos.',
   'http.unsupportedContentType': 'Formato de requisição não suportado. Envie os dados em JSON.',
   'errors.conflict': 'A operação conflita com o estado atual do registro.',
