@@ -6,6 +6,7 @@ import { HttpsSefazTransport } from '../sefaz/https-transport.js';
 import type { SefazTransport } from '../sefaz/transport.js';
 import { CienciaService } from './ciencia-service.js';
 import { DistSyncService } from './dist-sync-service.js';
+import { GapRecoveryService } from './gap-recovery-service.js';
 import { IngestionService } from './ingestion-service.js';
 import { type CertificateVault, SefazGateway } from './sefaz-gateway.js';
 
@@ -14,6 +15,7 @@ export interface XmlManagerServices {
   ingestion: IngestionService;
   distSync: DistSyncService;
   ciencia: CienciaService;
+  gapRecovery: GapRecoveryService;
   storage: XmlStorage;
   certificates: CertificateVault;
 }
@@ -50,6 +52,7 @@ export function buildXmlManagerServices(
     ingestion,
     distSync: new DistSyncService({ db, clock, config, gateway, ingestion, logger }),
     ciencia: new CienciaService({ db, clock, config, gateway, certificates, logger }),
+    gapRecovery: new GapRecoveryService({ db, clock, config, gateway, ingestion, logger }),
     storage,
     certificates,
   };
