@@ -180,4 +180,29 @@ export class RecoveryQueueRepo {
         ),
       );
   }
+
+  /** Tenant- and company-scoped page of the queue, ascending by NSU. `page` is 1-based. */
+  async listPaged(
+    tenantId: string,
+    companyId: string,
+    q: { status?: RecoveryStatus; page: number; pageSize: number },
+  ): Promise<{ items: RecoveryItem[]; page: number; pageSize: number; total: number }> {
+    const where = and(
+      eq(xmRecoveryQueue.tenantId, tenantId),
+      eq(xmRecoveryQueue.companyId, companyId),
+      q.status ? eq(xmRecoveryQueue.status, q.status) : undefined,
+    );
+    const [count] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(xmRecoveryQueue)
+      .where(where);
+    const items = await this.db
+      .select()
+      .from(xmRecoveryQueue)
+      .where(where)
+      .orderBy(asc(xmRecoveryQueue.nsu))
+      .limit(q.pageSize)
+      .offset((q.page - 1) * q.pageSize);
+    return { items, page: q.page, pageSize: q.pageSize, total: count?.n ?? 0 };
+  }
 }
