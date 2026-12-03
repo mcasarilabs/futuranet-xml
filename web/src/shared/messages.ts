@@ -110,6 +110,13 @@ export const messages = {
   'dashboard.kpi.lastReadNow': 'Última leitura há menos de 1 min',
   'dashboard.kpi.noReads': 'Nenhuma leitura nas últimas 24 h',
 
+  'dashboard.chart.title': 'Volume de Captura Diária',
+  'dashboard.chart.fullNfe': 'NF-e completa',
+  'dashboard.chart.summaries': 'Resumos e eventos',
+  'dashboard.chart.total': 'Total',
+  'dashboard.chart.summary': '{count} documentos capturados no período',
+  'dashboard.chart.empty': 'Nenhum documento capturado no período.',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
