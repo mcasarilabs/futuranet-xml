@@ -1,7 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
+import type {
+  QueryType,
+  RequestOrigin,
+} from '../../src/modules/xml-manager/domain/document-types.js';
 import {
   xmDocuments,
+  xmRecoveryQueue,
   xmSefazRequests,
   xmSyncState,
 } from '../../src/modules/xml-manager/infra/tables.js';
@@ -184,5 +189,62 @@ export async function createDocument(
       companyId: ctx.companyId,
     })
     .returning({ id: xmDocuments.id });
+  return row!.id;
+}
+
+const ORIGIN_BY_QUERY: Record<QueryType, RequestOrigin> = {
+  DIST_NSU: 'SCHEDULER',
+  CONS_NSU: 'RECOVERY',
+  CONS_CH_NFE: 'MANUAL',
+  EVENT_CIENCIA: 'CIENCIA',
+};
+
+/** A request-log row with sensible defaults per query type (wraps createSefazRequest). */
+export async function createLoggedRequest(
+  db: Database,
+  ctx: TenantCompanyRef,
+  o: {
+    queryType: QueryType;
+    startedAt: Date;
+    status?: 'IN_FLIGHT' | 'COMPLETED' | 'TRANSPORT_ERROR';
+    cStat?: string | null;
+    xMotivo?: string | null;
+    finishedAt?: Date | null;
+    origin?: RequestOrigin;
+  },
+): Promise<string> {
+  const status = o.status ?? 'COMPLETED';
+  return createSefazRequest(db, ctx, {
+    queryType: o.queryType,
+    startedAt: o.startedAt,
+    status,
+    origin: o.origin ?? ORIGIN_BY_QUERY[o.queryType],
+    service: o.queryType === 'EVENT_CIENCIA' ? 'RECEPCAO_EVENTO' : 'DIST_DFE',
+    cStat: o.cStat !== undefined ? o.cStat : status === 'COMPLETED' ? '138' : null,
+    xMotivo: o.xMotivo ?? null,
+    finishedAt:
+      o.finishedAt !== undefined
+        ? o.finishedAt
+        : status === 'IN_FLIGHT'
+          ? null
+          : new Date(o.startedAt.getTime() + 1000),
+  });
+}
+
+export async function createRecoveryItem(
+  db: Database,
+  ctx: TenantCompanyRef,
+  o: { nsu: number } & Partial<typeof xmRecoveryQueue.$inferInsert>,
+): Promise<string> {
+  const [row] = await db
+    .insert(xmRecoveryQueue)
+    .values({
+      status: 'PENDING',
+      nextAttemptAt: new Date('2026-11-27T12:00:00.000Z'),
+      ...o,
+      tenantId: ctx.tenantId,
+      companyId: ctx.companyId,
+    })
+    .returning({ id: xmRecoveryQueue.id });
   return row!.id;
 }
