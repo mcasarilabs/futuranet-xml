@@ -37,6 +37,26 @@ export const messages = {
   'platform.unavailable':
     'O console da plataforma ainda não está disponível nesta versão. Use os comandos da CLI.',
 
+  'nav.mainMenu': 'Menu principal',
+  'nav.collapse': 'Recolher menu',
+  'nav.expand': 'Expandir menu',
+  'nav.group.xmlManager': 'Gestor de XML',
+  'nav.dashboard': 'Painel',
+  'nav.explorer': 'Explorador de XML',
+  'nav.lookup': 'Consulta por chave',
+  'nav.recovery': 'Fila de recuperação',
+  'nav.sefazLog': 'Log SEFAZ',
+  'nav.group.registry': 'Cadastros',
+  'nav.companies': 'Empresas',
+  'nav.certificates': 'Certificados',
+  'nav.group.system': 'Sistema',
+  'nav.settings': 'Configurações',
+  'nav.users': 'Usuários',
+  'nav.badge.pending': '{count} pendentes',
+  'nav.health.ok': 'Status: operacional',
+  'nav.health.warning': 'Status: instável',
+  'nav.health.danger': 'Status: bloqueio ou pausa',
+
   'toast.close': 'Fechar notificação',
 
   'errors.unexpected': 'Ocorreu um erro inesperado. Tente novamente.',
